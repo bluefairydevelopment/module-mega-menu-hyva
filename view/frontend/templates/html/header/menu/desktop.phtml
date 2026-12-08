@@ -224,53 +224,61 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                             <div class="megamenu-cms-block" x-html="cmsBlockHtml"></div>
                                         </template>
 
-                                        <!-- Column grid: only shown when there are columns or a non-CMS-block featured -->
+                                        <!-- Column grid: only shown when there are columns or a non-CMS-block featured.
+                                             items-start (M2MAP-1063): without it the grid stretches each track to
+                                             match the panel's tallest content instead of top-aligning. -->
                                         <div
-                                            class="grid gap-6"
+                                            class="grid items-start gap-6"
                                             :style="gridStyle"
                                             x-show="showGrid"
                                         >
-                                            <template x-for="column in panel.columns">
-                                                <div class="megamenu-column flex flex-col gap-2">
-                                                    <template
-                                                        x-for="child in column.items"
-                                                        :key="child.id"
-                                                    >
-                                                        <div class="megamenu-child">
-                                                            <a
-                                                                :href="childUrl"
-                                                                class="block py-1 font-medium hover:underline"
-                                                                x-text="child.name"
-                                                            ></a>
-                                                            <template x-if="hasChildLabel">
-                                                                <span
-                                                                    class="ml-2 inline-block px-1.5 py-0.5
-                                                                           text-xs font-semibold rounded text-white"
-                                                                    :style="childLabelStyle"
-                                                                    x-text="child.label.text"
-                                                                ></span>
-                                                            </template>
-                                                            <template x-if="hasGrandchildren">
-                                                                <ul class="ml-2 mt-1 flex flex-col gap-1">
-                                                                    <template
-                                                                        x-for="grand in child.children"
-                                                                        :key="grand.id"
-                                                                    >
-                                                                        <li>
-                                                                            <a
-                                                                                :href="grandUrl"
-                                                                                class="block py-1 text-sm
-                                                                                       text-gray-700 hover:underline"
-                                                                                x-text="grand.name"
-                                                                            ></a>
-                                                                        </li>
-                                                                    </template>
-                                                                </ul>
-                                                            </template>
-                                                        </div>
-                                                    </template>
-                                                </div>
-                                            </template>
+                                            <!-- M2MAP-1064: every configured column stacks in this one flex track
+                                                 (content width) instead of each column getting its own grid track -
+                                                 with few links per column that left most of the panel's width empty.
+                                                 The featured track (below) gets the rest of the panel's width. -->
+                                            <div class="megamenu-columns flex flex-col gap-6">
+                                                <template x-for="column in panel.columns">
+                                                    <div class="megamenu-column flex flex-col gap-2">
+                                                        <template
+                                                            x-for="child in column.items"
+                                                            :key="child.id"
+                                                        >
+                                                            <div class="megamenu-child">
+                                                                <a
+                                                                    :href="childUrl"
+                                                                    class="block py-1 font-medium hover:underline"
+                                                                    x-text="child.name"
+                                                                ></a>
+                                                                <template x-if="hasChildLabel">
+                                                                    <span
+                                                                        class="ml-2 inline-block px-1.5 py-0.5
+                                                                               text-xs font-semibold rounded text-white"
+                                                                        :style="childLabelStyle"
+                                                                        x-text="child.label.text"
+                                                                    ></span>
+                                                                </template>
+                                                                <template x-if="hasGrandchildren">
+                                                                    <ul class="ml-2 mt-1 flex flex-col gap-1">
+                                                                        <template
+                                                                            x-for="grand in child.children"
+                                                                            :key="grand.id"
+                                                                        >
+                                                                            <li>
+                                                                                <a
+                                                                                    :href="grandUrl"
+                                                                                    class="block py-1 text-sm
+                                                                                           text-gray-700 hover:underline"
+                                                                                    x-text="grand.name"
+                                                                                ></a>
+                                                                            </li>
+                                                                        </template>
+                                                                    </ul>
+                                                                </template>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
 
                                             <template x-if="hasSideFeatured">
                                                 <div class="megamenu-featured">
@@ -553,9 +561,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 if (cols === 0 && !hasFeatured) {
                     return '';
                 }
-                // Featured gets a fixed 200 px slot so column_count is respected exactly.
-                const featuredCol = hasFeatured ? ' 200px' : '';
-                const dataCols = cols > 0 ? 'repeat(' + cols + ', minmax(0, 1fr))' : '';
+                // M2MAP-1064: all configured columns share one content-width track
+                // (.megamenu-columns); the featured track gets the rest of the panel's
+                // width instead of a fixed 200px, so it has real room when there are
+                // few links per column.
+                const dataCols = cols > 0 ? 'minmax(10rem, 16rem)' : '';
+                const featuredCol = hasFeatured ? ' minmax(0, 1fr)' : '';
                 return 'grid-template-columns: ' + dataCols + featuredCol;
             },
             async fetchPanel(itemId) {
