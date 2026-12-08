@@ -174,7 +174,7 @@ test('featured kinds and the grid', () => {
     assert.equal(image.hasSideFeatured(), true);
     assert.equal(image.showGrid(), true);
     assert.equal(image.featuredImageLink(), '#');
-    assert.equal(image.gridStyle(), 'grid-template-columns: repeat(1, minmax(0, 1fr)) 200px');
+    assert.equal(image.gridStyle(), 'grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr)');
 
     const none = panelFor({ columns: [], featured: { type: 'none' } });
     assert.equal(none.showGrid(), false);
@@ -187,6 +187,9 @@ test('featured kinds and the grid', () => {
     const noFeatured = panelFor({ columns: [{ items: [] }, { items: [] }] });
     assert.equal(noFeatured.featuredType(), 'none');
     assert.equal(noFeatured.showGrid(), true);
+    // M2MAP-1064: every configured column shares one content-width track now, regardless
+    // of how many columns there are (they used to multiply into their own grid tracks).
+    assert.equal(noFeatured.gridStyle(), 'grid-template-columns: minmax(10rem, 16rem)');
 });
 
 test('loop methods read the x-for item and keep the URL and colour rules', () => {
