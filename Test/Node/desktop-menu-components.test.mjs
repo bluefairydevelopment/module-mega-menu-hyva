@@ -372,7 +372,7 @@ test('Escape closes a hovered panel with the focus elsewhere, and leaves the foc
 /** The root component of a page with this GraphQL address, with no link in its menu. */
 function started(graphqlUrl, links = []) {
     const r = components.megaMenuDesktop();
-    r.$root = { dataset: { storeCode: 'en', graphqlUrl }, querySelectorAll: () => links };
+    r.$root = { dataset: { storeCode: 'en', graphqlUrl, loadingText: 'Loading' }, querySelectorAll: () => links };
     r.init();
     return r;
 }
@@ -478,6 +478,18 @@ test('the plain links of an open panel stay when the pointer comes back to it', 
     it.toggle();
     hover(it);
     assert.deepEqual(r.fetched, [7, 7], 'control: the next opening asks');
+});
+
+test('the loading text is there while a panel is on its way, and gone with its answer or without one', async () => {
+    const r = started('/graphql/');
+    assert.equal(r.loadingMessage(), '');
+    for (const answer of [answered({ columns: [], featured: null }), async () => { throw new TypeError('offline'); }]) {
+        browser.fetch = answer;
+        const request = r.fetchPanel(7);
+        assert.equal(r.loadingMessage(), 'Loading');
+        await request;
+        assert.equal(r.loadingMessage(), '');
+    }
 });
 
 test('Featured type Image without a picture leaves no column', async () => {

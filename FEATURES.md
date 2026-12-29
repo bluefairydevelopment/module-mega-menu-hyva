@@ -215,6 +215,7 @@ When the user hovers over a category and the panel is loading from GraphQL, a sk
 - Pulsing placeholder bars appear while the GraphQL query is in-flight
 - The skeleton is the same for every panel: two rows of three bars, whatever the panel will show
 - The loaded content takes its place when the GraphQL response arrives
+- Screen readers do not read the bars; they announce "Loading menu content" (a `role="status"` text of the menu)
 - The skeleton is only visible during a fetch; cached panels load instantly
 - If the query fails (a GraphQL error or a network error) or has no answer after 8 seconds, the skeleton is replaced with a fallback (plain child links); the panel is fetched again the next time it opens
 

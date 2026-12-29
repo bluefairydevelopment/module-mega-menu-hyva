@@ -72,6 +72,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     @megamenu-open-panel="onOpenPanel"
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
     data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
+    data-loading-text="<?= $escaper->escapeHtmlAttr(__('Loading menu content')) ?>"
     class="z-20 navigation hidden lg:flex"
 >
     <div class="hidden lg:block lg:px-8">
@@ -360,9 +361,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                             <div class="h-3 bg-gray-200 rounded w-1/3"></div>
                                             <div class="h-3 bg-gray-200 rounded w-1/6"></div>
                                         </div>
-                                        <span class="sr-only">
-                                            <?= $escaper->escapeHtml(__('Loading menu content')) ?>
-                                        </span>
                                     </div>
                                 </template>
 
@@ -432,6 +430,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             </ul>
         </nav>
     </div>
+    <?php /* Always on the page: a screen reader announces a text that changes, not one that arrives with its element. */ ?>
+    <p class="sr-only" role="status" x-text="loadingMessage"></p>
 </div>
 
 <script>
@@ -473,7 +473,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             panelFetching: {},
             storeCode: '',
             graphqlPath: '',
+            loadingText: '',
             init() {
+                this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
                 // The path alone: the request goes to the scheme and host the page was opened with.
                 this.graphqlPath = new URL(this.$root.dataset.graphqlUrl, window.location.href)
@@ -546,6 +548,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     return false;
                 }
                 return true;
+            },
+            // For screen readers, while a panel is on its way.
+            loadingMessage() {
+                return Object.keys(this.panelFetching).length > 0 ? this.loadingText : '';
             },
             hasPanelError(itemId) {
                 return !!this.panelErrors[itemId];
