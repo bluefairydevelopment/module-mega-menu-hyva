@@ -144,7 +144,7 @@ A *CMS Block* panel renders an active CMS block across the panel's width.
 
 **CMS block behaviour:**
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
-- The server renders it through Magento's CMS filter (directives processed), drops PageBuilder `<style>` blocks and
+- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve), drops PageBuilder `<style>` blocks and
   decodes PageBuilder HTML wrappers.
 - In the browser, `sanitizeCmsHtml()` parses it into an inert document and removes `script`, `style`, `iframe`,
   `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed`
@@ -473,7 +473,11 @@ All settings are scoped to the category level and can differ per category.
 ## Troubleshooting & Performance Notes
 
 ### Panel Not Opening
-- Check that the category has `has_panel = true` in the database
+- Open the category under **Catalog → Categories** and check that **Enable Mega Menu** is on in its **Mega Menu** section,
+  for the store view you look at. A store view with settings of its own does not use those for All Store Views
+- Ask the store for `{ megaMenu { items { name has_panel } } }` at `/graphql`: `has_panel` is worked out from those
+  settings for each answer, and is not a column of a table. It is true when the entry has a column count or featured
+  content; a new entry made on the category form starts with 4 columns
 - Verify GraphQL endpoint is accessible at `/graphql`
 - Check browser console for network errors or timeout messages
 

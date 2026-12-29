@@ -18,6 +18,13 @@
 - The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
 - The features guide says that a panel's columns stand one under the other, that the category form offers 1 to 6 of them, and that a featured image or products get the rest of the panel's width.
 - The features guide shows the `megaMenuPanel` query the menu sends. The two queries it showed before used a field that does not exist.
+- The README and the features guide are corrected on six points:
+  - Going back to a page closes the menu; it does not empty the panel cache.
+  - The module registers five Alpine objects, not two.
+  - **Enable Debug Logging** logs cache purges and saves of a category's Mega Menu section, not GraphQL queries. In production mode Magento needs a setting of its own for `debug.log`.
+  - Widgets, variables and other directives in a featured CMS block are rendered.
+  - Root-relative URLs are accepted in a panel, as well as `http://` and `https://`.
+  - `has_panel` is a field of the `megaMenu` query, not something to look for in the database.
 - The picture of the featured products leaves their prices out, and its caption says so. The shop shows them.
 - The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
 

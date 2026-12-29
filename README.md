@@ -157,16 +157,17 @@ tree these templates already print, so the templates needed no change for them.
 
 ### Alpine.js Components
 
-The module registers two Alpine data objects:
+The module registers five Alpine data objects:
 
-- **`megaMenuDesktop`**: Parent component managing panel cache, GraphQL fetches, error handling, and panel alignment.
-- **`megaMenuDesktopItem`**: Child component (per menu item) handling individual hover state, open/close toggle, and page navigation cleanup.
+- **`megaMenuDesktop`**: Parent component of the desktop menu managing the panel cache, GraphQL fetches and error handling.
+- **`megaMenuDesktopItem`**: Child component (per menu item) handling individual hover state, open/close toggle, panel alignment, and closing its panel on page return.
+- **`megaMenuDesktopPanel`**: The content of a loaded panel: its links, their labels and URLs, and the featured image, CMS block or products.
 - **`megaMenuMobile`**: Mobile menu component managing drawer state and submenu coordination.
 - **`megaMenuMobileSubMenu`**: Mobile submenu component that opens and closes one submenu and makes the other items inert meanwhile.
 
 ### Page Navigation Cleanup
 
-When a user navigates back to a page (via browser back button), the `@pageshow.window` event with `event.persisted` check triggers panel cache reset and menu state cleanup. This ensures a fresh menu state on page return.
+When the browser's back button restores a page from the back-forward cache (`@pageshow.window` with `event.persisted`), an open desktop panel and the phone menu are closed. Loaded panels stay in the panel cache.
 
 ### Strict CSP
 
@@ -193,7 +194,7 @@ Configuration is managed in the core **BlueFairy_MegaMenu** module. Navigate to:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | Enable Mega Menu | Yes/No | No | Master switch — if disabled, mega menu enrichment is not applied. |
-| Enable Debug Logging | Yes/No | No | Logs GraphQL queries, panel fetches, cache hits/misses, and errors to `var/log/debug.log`. |
+| Enable Debug Logging | Yes/No | No | Writes to `var/log/debug.log` which cache tags the GraphQL companion purged after a menu item or a CMS block was saved, and what became of the Mega Menu section when a category was saved. The storefront menu and the panel queries write nothing there. In production mode Magento writes no `debug.log` until you run `bin/magento setup:config:set --enable-debug-logging=true`. |
 
 For per-category configuration and child overrides, see the core extension's own README, shipped in `bluefairy/module-mega-menu`.
 
@@ -258,7 +259,7 @@ query MegaMenuPanel($categoryId: Int!) {
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
-- **URL Sanitization**: All URLs are validated to begin with `http://` or `https://` to block `javascript:` injection via malicious GraphQL responses.
+- **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
 - **CMS Block HTML Sanitization**: Inline event handlers (`onerror`, `onclick`, etc.) are stripped from CMS block content before rendering via `x-html`. Note: Alpine does not execute `<script>` tags injected via `x-html`, but `on*` attributes will fire.
 
 ---
@@ -278,7 +279,7 @@ panelCacheTimes: {
 
 **TTL**: 5 minutes per item. Stale entries are evicted on next access rather than via a timer.
 
-**Page Navigation Reset**: When `@pageshow.window` fires with `event.persisted = true` (user navigates back), the panel cache is cleared and the menu is closed.
+**Page Navigation Reset**: When `@pageshow.window` fires with `event.persisted = true` (user navigates back), the menu is closed. The panel cache is kept, and its entries expire after 5 minutes as usual.
 
 ---
 
@@ -302,7 +303,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Confirm **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Mega Menu** is set to Yes.
 - Verify **BlueFairy_MegaMenuGraphQl** is enabled and compiled: `php bin/magento module:status BlueFairy_MegaMenuGraphQl`.
 - Check browser console (F12 → Console) for GraphQL errors: `[MegaMenu] panel fetch failed...`.
-- Enable debug logging: **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Debug Logging** and check `var/log/debug.log` for GraphQL endpoint failures.
+- Look at the answer of the `/graphql` request in the Network tab: an `errors` entry, or `megaMenuPanel: null`, makes the menu show plain links. *Enable Debug Logging* does not log these requests.
 - Confirm the category is configured with mega menu enabled: **Catalog → Categories → [category] → Mega Menu → Is Enabled = Yes**.
 - Hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R) and check the Network tab to see if the `/graphql` request is being sent and what status it returns.
 
@@ -344,7 +345,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Confirm the CMS block ID is valid and the block is enabled: **Content → Blocks → [block] → Enable Block = Yes**.
 - CMS block HTML is sanitized to remove `on*` event handlers before rendering. If your block contains event handlers, they will be stripped.
 - Alpine's `x-html` directive does not execute `<script>` tags; only server-side PHP or Magento block rendering will execute scripts.
-- If the block contains dynamic Magento directives (e.g. `{{block type="Magento\Cms\Block\Widget\Block"}}` in the content), they will NOT be parsed — the CMS block content is returned as-is from the GraphQL resolver.
+- Directives in the block, such as `{{widget ...}}` or `{{media url=...}}`, are rendered on the server through Magento's CMS filter before the panel is sent. If that fails, for example because of an error in a widget, the panel shows no block.
 
 **Menu not respecting category sort order**
 
