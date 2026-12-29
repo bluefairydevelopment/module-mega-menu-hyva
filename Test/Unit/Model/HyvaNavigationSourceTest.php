@@ -17,7 +17,7 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
- * M2MAP-688: on a Hyvä store the mega menu's tree is Hyvä's own, untouched.
+ * M2MAP-688: on a Hyvä store the mega menu's tree is Hyvä's own, and says how deep each category stands.
  */
 #[CoversClass(HyvaNavigationSource::class)]
 class HyvaNavigationSourceTest extends TestCase
@@ -34,11 +34,45 @@ class HyvaNavigationSourceTest extends TestCase
 
     public function testTheTreeIsHyvasForTheSameLevel(): void
     {
-        $tree = ['category-node-3' => ['id' => 'category-node-3', 'name' => 'Gear', 'childData' => []]];
         $hyva = $this->createMock(HyvaNavigation::class);
-        $hyva->expects(self::once())->method('getNavigation')->with(4)->willReturn($tree);
+        $hyva->expects(self::once())->method('getNavigation')->with(4)->willReturn([
+            'category-node-3' => ['id' => 'category-node-3', 'name' => 'Gear', 'childData' => []],
+        ]);
 
-        self::assertSame($tree, (new HyvaNavigationSource($hyva))->getNavigation(4));
+        self::assertSame(
+            ['category-node-3' => ['id' => 'category-node-3', 'name' => 'Gear', 'childData' => [], 'level' => 0]],
+            (new HyvaNavigationSource($hyva))->getNavigation(4)
+        );
+    }
+
+    /**
+     * M2MAP-1219: Hyvä's nodes name no level, so GraphQL answered 0 for every category. The numbers are those
+     * of the core module's own tree.
+     */
+    public function testEachCategorySaysHowDeepItStands(): void
+    {
+        $node = static fn (int $id, array $children): array => [
+            'id' => 'category-node-' . $id,
+            'childData' => $children,
+        ];
+        $hyva = $this->createStub(HyvaNavigation::class);
+        $hyva->method('getNavigation')->willReturn([
+            'category-node-3' => $node(3, ['category-node-4' => $node(4, ['category-node-5' => $node(5, [])])]),
+            'category-node-6' => ['id' => 'category-node-6'],
+        ]);
+
+        $tree = (new HyvaNavigationSource($hyva))->getNavigation(4);
+
+        $child = $tree['category-node-3']['childData']['category-node-4'];
+        self::assertSame(
+            ['top' => 0, 'subcategory' => 1, 'below it' => 2, 'the next top one' => 0],
+            [
+                'top' => $tree['category-node-3']['level'],
+                'subcategory' => $child['level'],
+                'below it' => $child['childData']['category-node-5']['level'],
+                'the next top one' => $tree['category-node-6']['level'],
+            ]
+        );
     }
 
     public function testHyvasFalseForNothingBecomesAnEmptyTree(): void
