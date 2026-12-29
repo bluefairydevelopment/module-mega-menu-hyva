@@ -356,26 +356,40 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 ## Disabling or Uninstalling
 
-### Disable (keeps database tables and all configuration data)
+### Disable this companion
 
 ```bash
+# Leave out BlueFairy_MegaMenuGraphQl if something else, such as a headless storefront, uses its queries
 php bin/magento module:disable BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-When disabled, the Hyva templates still render but fall back to plain child links (no mega menu panels or styling).
+This companion stores nothing in the database, and neither does the GraphQL companion. Without this companion the storefront shows Hyvä's own menu. If you disable only `BlueFairy_MegaMenuGraphQl`, the desktop panels show plain links to the subcategories instead of their content.
 
-### Uninstall (removes module code; this companion has no tables)
+> **Do not add `BlueFairy_MegaMenu` to this command.** The next `setup:upgrade` that runs while the core module is
+> disabled deletes its tables, `bluefairy_megamenu_item` and `bluefairy_megamenu_child_override`, with the whole mega
+> menu setup in them. Enabling it again afterwards brings back empty tables. If you have to disable the core module,
+> take a database backup first.
+
+To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. This companion then draws a plain category menu: category names and links to their subcategories, without labels, panels, or CMS Page and Custom Link items.
+
+### Uninstall (removes this companion, not the core module's data)
 
 ```bash
 php bin/magento module:uninstall BlueFairy_MegaMenuHyva
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-This Hyva companion ships no database tables of its own, so uninstalling it removes only its code. The mega menu enrichment data lives in the core module's tables; to drop those, uninstall the core module with the `--remove-data` flag:
+This companion has no database tables, so uninstalling it removes only its code. The mega menu data is in the core module's tables.
+
+To delete that data too, uninstall the core module. **This deletes the whole mega menu setup for good, so take a database backup first.** Magento refuses while the GraphQL companion is installed, so name it in the same command:
 
 ```bash
-php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu
+# Leave out BlueFairy_MegaMenuGraphQl if you did not install it
+php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
