@@ -14,6 +14,7 @@
 - The installation steps now rebuild the theme stylesheet before static content is deployed.
 - **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
 - The README says what changes on the storefront when this companion is disabled.
+- Every picture of the features guide is new, taken on an example store.
 - The features guide says what each picture shows.
 - The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
 - The features guide says that a panel's columns stand one under the other, that the category form offers 1 to 6 of them, and that a featured image or products get the rest of the panel's width.

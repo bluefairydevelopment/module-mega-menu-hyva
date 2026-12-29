@@ -19,8 +19,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversNothing]
 class TheReviewRecordNamesEveryPictureTest extends TestCase
 {
-    private const NOT_YET = 'not looked at yet';
-
     /**
      * The rows of a review record: file name => what its first column says.
      *
@@ -45,9 +43,7 @@ class TheReviewRecordNamesEveryPictureTest extends TestCase
         sort($named);
         self::assertSame($pictures, $named, 'the record and the folder do not have the same pictures');
         foreach ($rows as [$file, $state]) {
-            if ($state !== self::NOT_YET) {
-                self::assertSame(hash_file('sha256', $folder . '/' . $file), $state, $file . ' was not looked at');
-            }
+            self::assertSame(hash_file('sha256', $folder . '/' . $file), $state, $file . ' was not looked at');
         }
     }
 
@@ -55,9 +51,9 @@ class TheReviewRecordNamesEveryPictureTest extends TestCase
     {
         $sha256 = str_repeat('0a', 32);
         self::assertSame(
-            [['one.png', $sha256], ['two.png', self::NOT_YET]],
-            self::rows("| sha256 | file |\n| :--- | :--- |\n| `$sha256` | `one.png` |\n| " . self::NOT_YET
-                . " | `two.png` |\n")
+            [['one.png', $sha256], ['two.png', 'not looked at yet']],
+            self::rows("| sha256 | file |\n| :--- | :--- |\n| `$sha256` | `one.png` |\n"
+                . "| not looked at yet | `two.png` |\n")
         );
     }
 
