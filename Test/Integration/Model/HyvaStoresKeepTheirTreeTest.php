@@ -15,6 +15,7 @@ use BlueFairy\MegaMenu\Test\Integration\Helper\StorefrontMenu;
 use BlueFairy\MegaMenu\ViewModel\Navigation;
 use BlueFairy\MegaMenuHyva\Model\HyvaNavigationSource;
 use Hyva\Theme\ViewModel\Navigation as HyvaNavigation;
+use Magento\Catalog\Model\Category;
 use Magento\Framework\App\CacheInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +37,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(\BlueFairy\MegaMenuHyva\Model\HyvaNavigationSource::class)]
 class HyvaStoresKeepTheirTreeTest extends TestCase
 {
+    private const NOT_IN_THE_TREE = 99999999;
+
     protected function setUp(): void
     {
         $om = Bootstrap::getObjectManager();
@@ -104,9 +107,27 @@ class HyvaStoresKeepTheirTreeTest extends TestCase
         // sentinel every menu row save purges, so a NEW row (a CMS Page or Custom Link item,
         // or a newly enriched category) refreshes the Hyvä header at once instead of after the
         // block cache's hour. Rewritten from an exact list without the sentinel.
+        // Last, since M2MAP-1219, Magento's tag for the categories the menu does not show yet.
+        $identities = $navigation->getIdentities();
         self::assertSame(
-            array_values(array_unique(array_merge($hyvaIdentities, [CacheTag::ITEM_PREFIX . $itemId, CacheTag::SENTINEL]))),
-            $navigation->getIdentities()
+            array_values(array_unique(array_merge(
+                $hyvaIdentities,
+                [CacheTag::ITEM_PREFIX . $itemId, CacheTag::SENTINEL, Category::CACHE_TAG]
+            ))),
+            $identities
+        );
+        // Why: a category taken into the menu has no tag of its own on the pages cached before it. What its save
+        // purges reaches them through this tag alone, and nothing of Hyvä's own does.
+        $newcomer = $om->create(Category::class)->setId(self::NOT_IN_THE_TREE)->setIncludeInMenu(true);
+        self::assertSame(
+            [Category::CACHE_TAG],
+            array_values(array_intersect($newcomer->getIdentities(), $identities)),
+            'a category taken into the menu does not refresh the cached pages'
+        );
+        self::assertSame(
+            [],
+            array_intersect($newcomer->getIdentities(), $hyvaIdentities),
+            'control: Hyvä does this already'
         );
     }
 }
