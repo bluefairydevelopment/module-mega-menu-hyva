@@ -46,7 +46,7 @@
 - The installation steps now rebuild the theme stylesheet before static content is deployed.
 - **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
 - The README says what changes on the storefront when this companion is disabled.
-- The README says on which editions and versions of Magento each kind of test ran.
+- The README says on which editions and versions of Magento each kind of test ran, and on which versions of PHP.
 - The README says how a theme keeps a menu template of its own.
 - Every picture of the features guide is new, taken on an example store.
 - The features guide says what each picture shows.
