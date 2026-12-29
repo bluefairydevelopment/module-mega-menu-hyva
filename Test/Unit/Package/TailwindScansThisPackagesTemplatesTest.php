@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\Test\Unit\Package;
 
+use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -118,6 +119,29 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
         preg_match_all('/@source\s+"([^"]+)"/', $directives, $m);
 
         return $m[1];
+    }
+
+    /**
+     * What a Tailwind 3 theme scans: the globs of tailwind.config.js, which stand in one `content` list.
+     *
+     * @return list<string>
+     */
+    private static function tailwind3Globs(): array
+    {
+        $path = self::packageRoot() . '/view/frontend/tailwind/tailwind.config.js';
+        self::assertFileExists($path, 'a theme built with Tailwind 3 scans none of this package\'s templates');
+        self::assertSame(
+            1,
+            preg_match(
+                '/^module\.exports = \{\s*content: \[([^\]]*)\]\s*\};\s*$/m',
+                self::directives((string) file_get_contents($path)),
+                $content
+            ),
+            'tailwind.config.js does not export one content list'
+        );
+        preg_match_all('/\'([^\']+)\'/', $content[1] ?? '', $globs);
+
+        return $globs[1];
     }
 
     /** Absolute path a glob resolves against: the tailwind/ directory it lives in. */
@@ -242,6 +266,28 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
                     str_replace(self::packageRoot() . '/', '', $template),
                     implode(', ', $globs)
                 )
+            );
+        }
+    }
+
+    public function testATailwind3ThemeScansTheSameTemplates(): void
+    {
+        self::assertSame(self::sourceGlobs(), self::tailwind3Globs());
+    }
+
+    /** The icon of a label gets its class from PHP, which neither scan reads. */
+    public function testTheClassOfTheLabelIconStandsInATemplateToo(): void
+    {
+        $templates = implode("\n", array_map(
+            static fn (string $file): string => (string) file_get_contents($file),
+            self::shippedTemplates()
+        ));
+
+        foreach (explode(' ', LabelIconRenderer::CSS_CLASS) as $class) {
+            self::assertMatchesRegularExpression(
+                '/class="(?:[^"]*\s)?' . preg_quote($class, '/') . '(?:\s[^"]*)?"/',
+                $templates,
+                $class . ' is in no template, so the theme\'s stylesheet may not have it'
             );
         }
     }

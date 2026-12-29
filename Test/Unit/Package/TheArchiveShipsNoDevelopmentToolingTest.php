@@ -47,6 +47,7 @@ class TheArchiveShipsNoDevelopmentToolingTest extends TestCase
         'etc/module.xml',
         'registration.php',
         'view/frontend/tailwind/module.css',
+        'view/frontend/tailwind/tailwind.config.js',
         'view/frontend/templates/html/header/menu/desktop.phtml',
         'view/frontend/templates/html/header/menu/mobile.phtml',
     ];

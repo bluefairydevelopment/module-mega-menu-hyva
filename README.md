@@ -104,6 +104,9 @@ cd app/design/frontend/<Vendor>/<theme>/web/tailwind
 npm run build
 ```
 
+This works for themes built with Tailwind 4 and with Tailwind 3: the package has a file for each
+(`view/frontend/tailwind/module.css` and `tailwind.config.js`).
+
 ### 6. Deploy static content and flush the cache
 
 Deploy after the stylesheet has been rebuilt, never before: in production mode the store serves the
