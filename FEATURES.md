@@ -44,7 +44,7 @@ The mega menu is the primary navigation interface on desktop screens. Top-level 
 
 ### 1.1 Menu at Rest
 
-The desktop navigation bar displays top-level categories in a horizontal layout. Categories that do not have mega menu enabled appear as simple links.
+The desktop navigation bar displays top-level categories in a horizontal layout. A category without a mega menu opens a plain list of its subcategories; one without subcategories is a link.
 
 ![Desktop navigation bar at rest](docs/images/desktop-nav-bar-rest.png)
 
@@ -65,7 +65,7 @@ When the pointer stays on a top-level category that has mega menu enabled for 0.
 ![Desktop panel open on hover](docs/images/desktop-panel-open-hover.png)
 
 **Panel behaviour:**
-- The panel appears immediately (no delay) when the user moves the mouse over the category
+- The panel opens when the pointer has stayed on the category for 0.12 seconds
 - It starts with a **See all <category>** link to the category page, then the category tree
 - The panel remains open while the mouse is over the panel itself
 - The panel displays category tree, featured image, featured CMS block, or featured products (depending on configuration)

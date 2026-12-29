@@ -47,6 +47,8 @@
 - The README says what changes on the storefront when this companion is disabled.
 - Every picture of the features guide is new, taken on an example store.
 - The features guide says what each picture shows.
+- The features guide says that a panel opens after 0.12 seconds, and that a category without a mega menu still opens a list of its subcategories.
+- The README says what a theme that pins its header has to do for the panels.
 - The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
 - The features guide says when `has_panel` is true: a column count alone does not give an item a panel.
 - The README no longer says that an update leaves the templates and the markup as they were.

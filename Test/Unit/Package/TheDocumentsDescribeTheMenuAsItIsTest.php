@@ -91,6 +91,12 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                 'desktop.phtml',
                 '} catch (e) { this.panelErrors[itemId] = true;',
             ],
+            'a panel without a delay' => ['/appears immediately/i', 'desktop.phtml', 'const HOVER_DELAY_MS = 120;'],
+            'a category without a mega menu that is always a link' => [
+                '/do not have mega menu enabled appear as/i',
+                'desktop.phtml',
+                '<?php elseif (!empty($childData)): ?> <ul',
+            ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];
     }

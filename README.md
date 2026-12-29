@@ -352,6 +352,10 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Hard-refresh the browser to bypass cached HTML.
 - On mobile, the featured image shows in the submenu only if *Featured Content Type* is Image and *Show on Mobile* allows it.
 
+**An open panel lies under the page content**
+
+- A theme that pins the outer header (`position: sticky` or `fixed`) has to give it a layer above the page content (`z-index`), as Hyvä's own header has.
+
 **A panel left open after going back**
 
 - Each desktop menu item listens for `pageshow`; when the browser restores the page from its back-forward cache (`event.persisted = true`), it closes the item's panel. The panel cache is not cleared by this: it lives in the page, and an entry is fetched again after 5 minutes.
