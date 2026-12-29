@@ -129,6 +129,10 @@ class HyvaLinkItemsTest extends AbstractController
             'the cached header is not tagged with the sentinel a new row\'s save purges; tags: ' . implode(',', $this->lastHeaderTags)
         );
 
+        $cache = $this->_objectManager->get(CacheInterface::class);
+        $firstKey = $this->lastHeaderCacheKey;
+        self::assertNotFalse($cache->load($firstKey), 'control: the first header was not saved in the block cache');
+
         // Control: an edit no save event sees stays invisible - the next header is the cache's.
         $resource = $this->_objectManager->get(ResourceConnection::class);
         $resource->getConnection()->update(
@@ -136,14 +140,15 @@ class HyvaLinkItemsTest extends AbstractController
             ['title' => 'M690 behind the cache'],
             ['page_id = ?' => (int) $links['page']->getId()]
         );
+        self::assertNotFalse($cache->load($firstKey), 'control: the page edit cleaned the block cache');
         $cached = $this->headerHtml();
+        self::assertSame($firstKey, $this->lastHeaderCacheKey, 'control: the second header has another cache key');
         self::assertStringContainsString(LinkMenuItems::PAGE_TITLE, $cached, 'control: the header is not from the block cache');
 
         $row = $this->_objectManager->get(MegaMenuItemFactory::class)->create();
         $row->setStoreId(1)->setIsEnabled(true)->setMenuType('custom_link')->setCustomUrl('/m690-blog')
             ->setTitle('M690 Blog')->setSortOrder(3);
         $key = $this->lastHeaderCacheKey;
-        $cache = $this->_objectManager->get(CacheInterface::class);
         self::assertNotFalse($cache->load($key), 'control: the header is not in the block cache under ' . $key);
         $this->_objectManager->get(MegaMenuRepositoryInterface::class)->save($row);
         self::assertFalse($cache->load($key), 'the new row\'s save did not clean the cached header ' . $key);
