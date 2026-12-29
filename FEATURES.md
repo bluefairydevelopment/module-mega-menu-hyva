@@ -169,8 +169,12 @@ A *Products* panel lists the row's featured products beside the links, two in a 
 **Product behaviour:**
 - The products are the row's featured product IDs, in that order (*Featured Product IDs* on the category form,
   comma-separated; or the Menu Items form's multi-select).
-- Only enabled products visible in the store are shown; each with its image, name and price (the customer group's
-  final price, in the current currency), linking to the product. No add-to-cart.
+- Only enabled products visible in the store are shown; each with its image, name and price, linking to the product.
+  No add-to-cart.
+- The price is the one Magento's product lists show the shopper, in the current currency: the lowest of the regular
+  price, the special price, the catalog price rules and the customer group's tier price for one piece. A tier price for
+  a larger quantity is not shown. A configurable product and a bundle show their lowest price, a grouped product that
+  of its cheapest product.
 - They come in the same `megaMenuPanel` response as the rest of the panel. If none can be shown, the panel shows
   the links only.
 

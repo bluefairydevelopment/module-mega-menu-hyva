@@ -132,7 +132,7 @@ For an update from 2.2.0 or earlier to 2.3. Take a database backup, and try the 
 
 - **Hyvä's theme module** has to be 1.4.0 or later. Update it first.
 - **Featured CMS blocks** show only on the store views they are assigned to: **Content → Blocks**, field *Store View*.
-- **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**.
+- **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**. They also take in special prices and the customer group's tier price for one piece, which were left out. Compare a few of them with the same products on a category page.
 - **GET requests to `/graphql`** have to pass your firewall, proxy or CDN. The menu asked for its panels with POST before. Where GET is refused, the panels show plain links.
 - **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them.
 - **A category's mega menu entry saved for All Store Views** starts to show on every store view where the category has no entry of its own. The README of the core module says how to find them, and what else changes in the database.
