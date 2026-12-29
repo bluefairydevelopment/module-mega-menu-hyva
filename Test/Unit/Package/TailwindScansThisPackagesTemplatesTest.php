@@ -275,6 +275,18 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
         self::assertSame(self::sourceGlobs(), self::tailwind3Globs());
     }
 
+    /** `navy` is a colour of older Hyvä themes: elsewhere the build has no rule for it, and says nothing. */
+    public function testNoTemplateUsesTheColourNavy(): void
+    {
+        foreach (self::shippedTemplates() as $template) {
+            self::assertDoesNotMatchRegularExpression(
+                '/-navy\b/',
+                (string) file_get_contents($template),
+                basename($template)
+            );
+        }
+    }
+
     /** The icon of a label gets its class from PHP, which neither scan reads. */
     public function testTheClassOfTheLabelIconStandsInATemplateToo(): void
     {
