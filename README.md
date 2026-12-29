@@ -9,8 +9,7 @@ itself; this module is where the Hyvä dependency lives. It binds the core's nav
 (`BlueFairy\MegaMenu\Api\NavigationSourceInterface`) to Hyvä's own `Navigation` view model
 (`etc/di.xml` → `Model/HyvaNavigationSource.php`), injects the core `Navigation` view model into Hyvä's
 `topmenu_desktop`/`topmenu_mobile` blocks (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
-renderer off Hyvä pages. A Hyvä store upgrading from an earlier release keeps the same templates, markup and cache
-identities.
+renderer off Hyvä pages.
 
 ---
 
