@@ -249,7 +249,7 @@ query MegaMenuPanel($categoryId: Int!) {
 **Query Behavior:**
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
-- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
 - **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
