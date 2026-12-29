@@ -9,6 +9,7 @@ declare(strict_types=1);
 use BlueFairy\MegaMenu\Model\SafeUrl;
 use BlueFairy\MegaMenu\ViewModel\LabelStyle;
 use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
+use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
 use Hyva\Theme\Model\ViewModelRegistry;
 use Hyva\Theme\ViewModel\HyvaCsp;
 use Hyva\Theme\ViewModel\LucideIcons;
@@ -19,14 +20,22 @@ use Magento\Framework\View\Element\Template;
 /** @var Escaper $escaper */
 /** @var ViewModelRegistry $viewModels */
 
+// The registry hands the menu's cache tags to the page. With Varnish the header menu is a fragment of its
+// own (ESI), and the registry, told the block, leaves its tags out of the page - but out of the fragment's
+// answer too. There it is not told the block, so that the fragment carries the tags.
+$isEsiFragment = $block->getRequest()->getFullActionName() === 'magento_pagecache_block_esi';
+
 /** @var MegaMenuNavigation $viewModelNavigation */
-$viewModelNavigation = $block->getData('viewModel');
+$viewModelNavigation = $viewModels->require(MegaMenuNavigation::class, $isEsiFragment ? null : $block);
 
 /** @var HyvaCsp $hyvaCsp */
 $hyvaCsp = $viewModels->require(HyvaCsp::class);
 
 /** @var LucideIcons $lucideIcons */
 $lucideIcons = $viewModels->require(LucideIcons::class);
+
+/** @var LabelIconRenderer $labelIconRenderer */
+$labelIconRenderer = $viewModels->require(LabelIconRenderer::class);
 
 /**
  * Admin-entered label colours / lengths and URLs pass the base
@@ -53,6 +62,7 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
         <?= $lucideIcons->menuHtml('', 24, 24, ["aria-hidden" => "true"]) ?>
     </button>
     <dialog
+        aria-label="<?= $escaper->escapeHtmlAttr(__('Main menu')) ?>"
         class="size-full max-h-full ms-0 p-0 open:flex flex-col transition ease-out duration-300 motion-reduce:duration-0 rounded-s-none"
         x-show="isOpen"
         x-htmldialog="close"
@@ -89,15 +99,25 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                         $labelColor = $labelStyleRule->color((string) ($menuItem['label_color'] ?? '')) ?? '';
                         $labelFontSize = $labelStyleRule->length((string) ($menuItem['label_font_size'] ?? '')) ?? '';
                         $labelBorderRadius = $labelStyleRule->length((string) ($menuItem['label_border_radius'] ?? '')) ?? '';
-                        $labelStyle = '';
-                        if ($labelColor !== '') {
-                            $labelStyle .= 'background-color: ' . $labelColor . '; color: #fff;';
-                        }
+                        // The blue of the desktop badge when no colour is set.
+                        $labelStyle = 'background-color: ' . ($labelColor !== '' ? $labelColor : '#2563eb') . ';';
                         if ($labelFontSize !== '') {
                             $labelStyle .= ' font-size: ' . $labelFontSize . ';';
                         }
                         if ($labelBorderRadius !== '') {
                             $labelStyle .= ' border-radius: ' . $labelBorderRadius . ';';
+                        }
+                        $labelHtml = '';
+                        if ($labelText !== '') {
+                            $labelIconHtml = $labelIconRenderer->render((string) ($menuItem['label_icon'] ?? ''));
+                            $labelHtml = '<span class="inline-flex items-center gap-1 px-2 py-0.5'
+                                . ' text-xs font-semibold rounded text-white" style="'
+                                . $escaper->escapeHtmlAttr($labelStyle) . '">'
+                                . ($labelIconHtml !== ''
+                                    ? '<span class="megamenu-label-icon" aria-hidden="true">' . $labelIconHtml . '</span>'
+                                    : '')
+                                . $escaper->escapeHtml($labelText)
+                                . '</span>';
                         }
                         $featuredType = (string) ($menuItem['featured_type'] ?? 'none');
                         // Shown from featured_image_src - Featured Image URL, else the
@@ -124,16 +144,7 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                                 >
                                     <span class="flex items-center gap-2">
                                         <span><?= $escaper->escapeHtml($menuItem['name']) ?></span>
-                                        <?php if ($labelText !== ''): ?>
-                                            <span
-                                                class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded"
-                                                <?php if ($labelStyle !== ''): ?>
-                                                style="<?= $escaper->escapeHtmlAttr($labelStyle) ?>"
-                                                <?php endif; ?>
-                                            >
-                                                <?= $escaper->escapeHtml($labelText) ?>
-                                            </span>
-                                        <?php endif; ?>
+                                        <?= /* @noEscape */ $labelHtml ?>
                                     </span>
                                     <span class="btn p-1.5 border border-slate-300 bg-transparent text-current">
                                         <?= $lucideIcons->chevronRightHtml('', 20, 20, ['aria-hidden' => 'true']) ?>
@@ -187,7 +198,7 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                                         $subLabelText = (string) ($subMenuItem['child_override']['label_text'] ?? '');
                                         $subLabelColor = $labelStyleRule->color(
                                             (string) ($subMenuItem['child_override']['label_color'] ?? '')
-                                        ) ?? '';
+                                        ) ?? '#2563eb';
                                         // An override URL that fails the shared rule (e.g.
                                         // "//host") is ignored and the category's own URL used.
                                         $subUrl = $safeUrlRule->filter($subMenuItem['child_override']['custom_url'] ?? null)
@@ -202,10 +213,8 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                                                     <span><?= $escaper->escapeHtml($subMenuItem['name']) ?></span>
                                                     <?php if ($subLabelText !== ''): ?>
                                                         <span
-                                                            class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded"
-                                                            <?php if ($subLabelColor !== ''): ?>
-                                                            style="background-color: <?= $escaper->escapeHtmlAttr($subLabelColor) ?>; color: #fff;"
-                                                            <?php endif; ?>
+                                                            class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded text-white"
+                                                            style="background-color: <?= $escaper->escapeHtmlAttr($subLabelColor) ?>"
                                                         >
                                                             <?= $escaper->escapeHtml($subLabelText) ?>
                                                         </span>
@@ -224,16 +233,7 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                                 >
                                     <span class="flex items-center gap-2">
                                         <span><?= $escaper->escapeHtml($menuItem['name']) ?></span>
-                                        <?php if ($labelText !== ''): ?>
-                                            <span
-                                                class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded"
-                                                <?php if ($labelStyle !== ''): ?>
-                                                style="<?= $escaper->escapeHtmlAttr($labelStyle) ?>"
-                                                <?php endif; ?>
-                                            >
-                                                <?= $escaper->escapeHtml($labelText) ?>
-                                            </span>
-                                        <?php endif; ?>
+                                        <?= /* @noEscape */ $labelHtml ?>
                                     </span>
                                 </a>
                             </li>

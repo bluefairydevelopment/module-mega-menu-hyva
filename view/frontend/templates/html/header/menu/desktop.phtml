@@ -5,6 +5,7 @@ declare(strict_types=1);
  * See LICENSE.txt for license details.
  */
 
+use BlueFairy\MegaMenu\Model\SafeUrl;
 use BlueFairy\MegaMenu\ViewModel\LabelStyle;
 use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
 use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
@@ -19,8 +20,13 @@ use Magento\Framework\View\Element\Template;
 /** @var Escaper $escaper */
 /** @var ViewModelRegistry $viewModels */
 
+// The registry hands the menu's cache tags to the page. With Varnish the header menu is a fragment of its
+// own (ESI), and the registry, told the block, leaves its tags out of the page - but out of the fragment's
+// answer too. There it is not told the block, so that the fragment carries the tags.
+$isEsiFragment = $block->getRequest()->getFullActionName() === 'magento_pagecache_block_esi';
+
 /** @var MegaMenuNavigation $viewModelNavigation */
-$viewModelNavigation = $block->getData('viewModel');
+$viewModelNavigation = $viewModels->require(MegaMenuNavigation::class, $isEsiFragment ? null : $block);
 
 /** @var HyvaCsp $hyvaCsp */
 $hyvaCsp = $viewModels->require(HyvaCsp::class);
@@ -42,6 +48,9 @@ $labelIconRenderer = $viewModels->require(LabelIconRenderer::class);
  */
 $labelStyleRule = $viewModels->require(LabelStyle::class);
 
+/** @var SafeUrl $safeUrlRule the rule for admin-entered URLs, as on the phone menu */
+$safeUrlRule = $viewModels->require(SafeUrl::class);
+
 /** @var HyvaStoreViewModel $hyvaStore */
 $hyvaStore = $viewModels->require(HyvaStoreViewModel::class);
 
@@ -60,9 +69,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 ?>
 <div
     x-data="megaMenuDesktop"
-    x-cloak
     @megamenu-open-panel="onOpenPanel"
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
+    data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
     class="z-20 navigation hidden lg:flex"
 >
     <div class="hidden lg:block lg:px-8">
@@ -95,14 +104,20 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         ? $menuItem['childData']
                         : [];
 
-                    $fallbackChildren = [];
-                    foreach ($childData as $childKey => $childItem) {
+                    // The plain links: a child's own URL and badge (its child override) apply here too.
+                    $childLinks = [];
+                    foreach ($childData as $childItem) {
                         if (!is_array($childItem)) {
                             continue;
                         }
-                        $fallbackChildren[] = [
+                        $override = $childItem['child_override'] ?? [];
+                        $childLinks[] = [
                             'name' => (string) ($childItem['name'] ?? ''),
-                            'url' => (string) ($childItem['url'] ?? ''),
+                            'url' => $safeUrlRule->filter($override['custom_url'] ?? null)
+                                ?? (string) ($childItem['url'] ?? ''),
+                            'label' => (string) ($override['label_text'] ?? ''),
+                            'label_color' => $labelStyleRule->color((string) ($override['label_color'] ?? ''))
+                                ?? '#2563eb',
                         ];
                     }
                     $controlsId = 'megamenu-panel-' . $escaper->escapeHtmlAttr((string) $index) . $uniqueId;
@@ -129,7 +144,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         @mouseenter="hoverOpen"
                         @mouseleave="canHoverClose"
                         @click.outside="close"
-                        @keydown.escape="escape"
+                        @keydown.escape.window.capture="escape"
                     >
                         <?php
                         // An item that opens something is ONE disclosure button - name,
@@ -162,7 +177,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                             <?php if ($isToggle): ?>
                                 <button
                                     type="button"
-                                    class="level-0 group flex items-center gap-1 py-2 px-1 rounded"
+                                    class="level-0 group flex items-center gap-1 py-2 px-1 rounded aria-[current=page]:font-medium"
                                     @click="toggle"
                                     :aria-expanded="open"
                                     aria-expanded="false"
@@ -189,18 +204,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         </span>
 
                         <?php if ($hasPanel): ?>
-                            <?php
-                            $childrenJson = json_encode($fallbackChildren, JSON_UNESCAPED_SLASHES);
-                            $seeAllLabel = __('See all %1', $menuItem['name']);
-                            ?>
+                            <?php $seeAllLabel = __('See all %1', $menuItem['name']); ?>
                             <div
                                 id="<?= $escaper->escapeHtmlAttr($controlsId) ?>"
-                                class="z-10 absolute top-full mt-0.5 min-w-[40rem]
-                                       max-w-screen-xl bg-white shadow-lg rounded-md p-6 text-primary"
-                                :class="panelAlign"
+                                class="z-10 absolute top-full left-0 mt-0.5 min-w-[40rem]
+                                       max-w-[min(80rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain
+                                       bg-white shadow-lg rounded-md p-6 text-primary"
                                 x-effect="alignPanel"
                                 data-item-id="<?= (int) $itemId ?>"
-                                data-children="<?= $escaper->escapeHtmlAttr((string) $childrenJson) ?>"
+                                data-megamenu-panel="start"
                                 x-show="open"
                                 x-transition
                                 x-cloak
@@ -244,19 +256,23 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                             :key="child.id"
                                                         >
                                                             <div class="megamenu-child">
-                                                                <a
-                                                                    :href="childUrl"
-                                                                    class="block py-1 font-medium hover:underline"
-                                                                    x-text="child.name"
-                                                                ></a>
-                                                                <template x-if="hasChildLabel">
-                                                                    <span
-                                                                        class="ml-2 inline-block px-1.5 py-0.5
-                                                                               text-xs font-semibold rounded text-white"
-                                                                        :style="childLabelStyle"
-                                                                        x-text="child.label.text"
-                                                                    ></span>
-                                                                </template>
+                                                                <div class="flex items-center gap-2">
+                                                                    <a
+                                                                        :href="childUrl"
+                                                                        :aria-current="childCurrent"
+                                                                        class="block py-1 font-medium hover:underline
+                                                                               aria-[current=page]:underline"
+                                                                        x-text="child.name"
+                                                                    ></a>
+                                                                    <template x-if="hasChildLabel">
+                                                                        <span
+                                                                            class="inline-block px-1.5 py-0.5
+                                                                                   text-xs font-semibold rounded text-white"
+                                                                            :style="childLabelStyle"
+                                                                            x-text="child.label.text"
+                                                                        ></span>
+                                                                    </template>
+                                                                </div>
                                                                 <template x-if="hasGrandchildren">
                                                                     <ul class="ml-2 mt-1 flex flex-col gap-1">
                                                                         <template
@@ -266,8 +282,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                                             <li>
                                                                                 <a
                                                                                     :href="grandUrl"
+                                                                                    :aria-current="grandCurrent"
                                                                                     class="block py-1 text-sm
-                                                                                           text-gray-700 hover:underline"
+                                                                                           text-gray-700 hover:underline
+                                                                                           aria-[current=page]:underline"
                                                                                     x-text="grand.name"
                                                                                 ></a>
                                                                             </li>
@@ -289,7 +307,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                         >
                                                             <img
                                                                 :src="panel.featured.image_url"
-                                                                alt=""
+                                                                alt="<?= $escaper->escapeHtmlAttr($menuItem['name']) ?>"
                                                                 class="w-full h-auto rounded"
                                                                 loading="lazy"
                                                             >
@@ -351,13 +369,19 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                 <template x-if="panelFailed">
                                     <div class="megamenu-panel-fallback">
                                         <ul class="flex flex-col gap-1">
-                                            <?php foreach ($fallbackChildren as $fallbackChild): ?>
+                                            <?php foreach ($childLinks as $childLink): ?>
                                                 <li>
                                                     <a
-                                                        href="<?= $escaper->escapeUrl($fallbackChild['url']) ?>"
-                                                        class="block py-2 px-3 hover:bg-gray-100 rounded"
+                                                        href="<?= $escaper->escapeUrl($childLink['url']) ?>"
+                                                        class="flex items-center gap-2 py-2 px-3 hover:bg-gray-100 rounded"
                                                     >
-                                                        <?= $escaper->escapeHtml($fallbackChild['name']) ?>
+                                                        <span><?= $escaper->escapeHtml($childLink['name']) ?></span>
+                                                        <?php if ($childLink['label'] !== ''): ?>
+                                                            <span
+                                                                class="px-1.5 py-0.5 text-xs font-semibold rounded text-white"
+                                                                style="background-color: <?= $escaper->escapeHtmlAttr($childLink['label_color']) ?>"
+                                                            ><?= $escaper->escapeHtml($childLink['label']) ?></span>
+                                                        <?php endif; ?>
                                                     </a>
                                                 </li>
                                             <?php endforeach; ?>
@@ -368,8 +392,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         <?php elseif (!empty($childData)): ?>
                             <ul
                                 id="<?= $escaper->escapeHtmlAttr($controlsId) ?>"
-                                class="z-10 absolute top-full left-1/2 -translate-x-1/2 min-w-40
+                                class="z-10 absolute top-full left-0 min-w-40
+                                       max-w-[min(80rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain
                                        mt-0.5 py-2 px-1 rounded-md shadow-lg bg-white/95 text-navy"
+                                x-effect="alignPanel"
+                                data-megamenu-panel="center"
                                 x-show="open"
                                 x-transition
                                 x-cloak
@@ -380,18 +407,21 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                         class="megamenu-see-all block py-3 px-5 font-semibold hover:bg-gray-100 text-nowrap"
                                     ><?= $escaper->escapeHtml(__('See all %1', $menuItem['name'])) ?></a>
                                 </li>
-                                <?php foreach ($childData as $subMenuItem): ?>
-                                    <?php if (!is_array($subMenuItem)) {
-                                        continue;
-                                    } ?>
+                                <?php foreach ($childLinks as $childLink): ?>
                                     <li>
                                         <a
-                                            href="<?= $escaper->escapeUrl($subMenuItem['url'] ?? '#') ?>"
-                                            title="<?= $escaper->escapeHtmlAttr($subMenuItem['name'] ?? '') ?>"
-                                            class="block py-3 px-5 hover:bg-gray-100
+                                            href="<?= $escaper->escapeUrl($childLink['url']) ?>"
+                                            title="<?= $escaper->escapeHtmlAttr($childLink['name']) ?>"
+                                            class="flex items-center gap-2 py-3 px-5 hover:bg-gray-100
                                                    aria-[current=page]:font-medium text-nowrap"
                                         >
-                                            <?= $escaper->escapeHtml($subMenuItem['name'] ?? '') ?>
+                                            <span><?= $escaper->escapeHtml($childLink['name']) ?></span>
+                                            <?php if ($childLink['label'] !== ''): ?>
+                                                <span
+                                                    class="px-1.5 py-0.5 text-xs font-semibold rounded text-white"
+                                                    style="background-color: <?= $escaper->escapeHtmlAttr($childLink['label_color']) ?>"
+                                                ><?= $escaper->escapeHtml($childLink['label']) ?></span>
+                                            <?php endif; ?>
                                         </a>
                                     </li>
                                 <?php endforeach; ?>
@@ -408,31 +438,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
 
     function megaMenuDesktop() {
+        // What the panel shows and no more: the query travels in the URL.
         const PANEL_QUERY = `
             query MegaMenuPanel($categoryId: Int!) {
                 megaMenuPanel(category_id: $categoryId) {
-                    category_id
-                    column_count
                     columns {
                         items {
                             id
                             name
                             url
-                            level
-                            sort_order
-                            is_enabled
-                            label { text color icon }
-                            has_panel
-                            children {
-                                id
-                                name
-                                url
-                                level
-                                sort_order
-                                is_enabled
-                                label { text color icon }
-                                has_panel
-                            }
+                            label { text color }
+                            children { id name url }
                         }
                     }
                     featured {
@@ -454,8 +470,30 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             panelCacheTimes: {},
             panelFetching: {},
             storeCode: '',
+            graphqlPath: '',
             init() {
                 this.storeCode = this.$root.dataset.storeCode || '';
+                // The path alone: the request goes to the scheme and host the page was opened with.
+                this.graphqlPath = new URL(this.$root.dataset.graphqlUrl, window.location.href)
+                    .pathname.replace(/\/$/, '');
+                this.markCurrent();
+            },
+            // True for a link to the page that is open, whatever its query string or trailing slash.
+            isCurrentUrl(url) {
+                const bare = (address) => address.split(/[?#]/)[0].replace(/\/$/, '');
+                return bare(url.startsWith('/') ? window.location.origin + url : url) === bare(window.location.href);
+            },
+            // aria-current for the links of the page, and for the button of an item whose own page is open.
+            markCurrent() {
+                this.$root.querySelectorAll('a[href]').forEach((link) => {
+                    if (!this.isCurrentUrl(link.getAttribute('href'))) {
+                        return;
+                    }
+                    link.setAttribute('aria-current', 'page');
+                    if (link.classList.contains('megamenu-see-all')) {
+                        link.closest('li.level-0').querySelector('button.level-0').setAttribute('aria-current', 'page');
+                    }
+                });
             },
             // The server's rule (BlueFairy\MegaMenu\Model\SafeUrl) -
             // an http(s) URL or a root-relative path; never "//host", a backslash anywhere ("/\host"
@@ -574,17 +612,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 8000);
                 try {
-                    const headers = { 'Content-Type': 'application/json' };
-                    if (this.storeCode) {
-                        headers['Store'] = this.storeCode;
-                    }
-                    const response = await fetch('/graphql', {
-                        method: 'POST',
-                        headers: headers,
-                        body: JSON.stringify({
-                            query: PANEL_QUERY,
-                            variables: { categoryId: itemId }
-                        }),
+                    // GET, because Magento's page cache and Varnish keep no answer to a POST.
+                    const url = this.graphqlPath
+                        + '?query=' + encodeURIComponent(PANEL_QUERY.replace(/\s+/g, ' ').trim())
+                        + '&variables=' + encodeURIComponent(JSON.stringify({ categoryId: itemId }));
+                    const response = await fetch(url, {
+                        headers: this.storeCode ? { Store: this.storeCode } : {},
+                        // The browser keeps no copy, whatever a proxy on the way makes of Magento's headers:
+                        // a change of the menu empties the store's caches, never the browser's.
+                        cache: 'no-store',
                         signal: controller.signal
                     });
                     const data = await response.json();
@@ -600,6 +636,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                     p.url = this.safeUrl(p.url);
                                     if (p.image) p.image = this.safeUrl(p.image);
                                 });
+                            }
+                            // Featured type Image without a picture to show: no link and no empty column.
+                            if (panel.featured.type === 'image' && panel.featured.image_url === '#') {
+                                panel.featured = null;
                             }
                         }
                         this.panelCache[itemId] = panel;
@@ -625,7 +665,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             open: false,
             // True while the panel is open because the pointer hovered the item.
             hoverOpened: false,
-            panelAlign: 'left-0',
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
             panelItemId: 0,
             init() {
@@ -638,8 +677,20 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
             },
             hoverOpen() {
+                // Somebody is in a panel with the keyboard: the pointer passing by changes nothing.
+                if (this.holdsFocus(this.$root.parentElement)) {
+                    return;
+                }
                 this.canHoverOpen();
                 this.requestPanel();
+            },
+            // True while a panel in this element holds the keyboard focus. A clicked link does not count.
+            holdsFocus(element) {
+                return element.querySelector('[data-megamenu-panel] :focus-visible') !== null;
+            },
+            // One panel is open at a time: the other items close on this event.
+            closeOthers() {
+                this.$dispatch('megamenu-item-opened');
             },
             panelLoaded() {
                 return this.panelItemId > 0 && this.isPanelLoaded(this.panelItemId);
@@ -650,9 +701,33 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             showSkeleton() {
                 return this.open && !this.panelLoaded() && !this.panelFailed();
             },
+            // x-effect of the panel: runs when it opens, and again when its content arrives.
             alignPanel() {
+                this.panelLoaded();
                 if (this.open) {
-                    this.checkPanelAlign(this.$el);
+                    const panel = this.$el;
+                    this.$nextTick(() => this.placePanel(panel));
+                }
+            },
+            // Keeps the panel inside the window. Worked out from the item's place and the panel's size,
+            // measured at the item's left edge, so where the panel was before makes no difference.
+            placePanel(panel) {
+                const margin = 16;
+                const item = this.$root.getBoundingClientRect();
+                panel.style.left = '0px';
+                const width = panel.offsetWidth;
+                const wanted = panel.dataset.megamenuPanel === 'center'
+                    ? item.left + (item.width - width) / 2
+                    : item.left;
+                const left = Math.max(margin, Math.min(wanted, document.documentElement.clientWidth - margin - width));
+                panel.style.left = (left - item.left) + 'px';
+                // A longer panel scrolls. The minimum is for an item at the very bottom of the window.
+                panel.style.maxHeight = Math.max(120, window.innerHeight - margin - item.bottom) + 'px';
+            },
+            placeOpenPanel() {
+                const panel = this.open ? this.$root.querySelector('[data-megamenu-panel]') : null;
+                if (panel) {
+                    this.placePanel(panel);
                 }
             },
             toggle() {
@@ -666,6 +741,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // Opened by the chevron alone: hovering fetched nothing, so ask for the content
                 // (keyboard-only users otherwise saw the skeleton for ever). A no-op when loaded.
                 if (this.open) {
+                    this.closeOthers();
                     this.requestPanel();
                 }
             },
@@ -673,15 +749,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 this.open = false;
                 this.hoverOpened = false;
             },
-            // Escape: closes the open panel and, when focus
+            // Escape, wherever the focus is: closes the open panel and, when focus
             // was inside the item (its links, its panel), returns it to the item's chevron button -
             // the control that opened the panel (disclosure navigation pattern) - or, without a
             // chevron, to the item's link. A closed panel's links are hidden, so focus left on one
             // was lost to the page.
-            // A handled Escape stops here: a theme listening for Escape on the
-            // whole window (a header search that refocuses its button) runs after this, as the
-            // event bubbles, and took focus off the button. An Escape with no open panel still
-            // reaches the page.
+            // A handled Escape stops here: the listener is on the window, in the capture phase, so it
+            // runs before a theme's own (a header search that refocuses its button), which would take
+            // focus off the button. An Escape with no open panel still reaches the page.
             escape(event) {
                 if (!this.open) {
                     return;
@@ -702,21 +777,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 if (HOVER_MEDIA.matches && !this.open) {
                     this.open = true;
                     this.hoverOpened = true;
+                    this.closeOthers();
                 }
             },
+            // The pointer closes only what it opened, and never a panel somebody is tabbing through.
             canHoverClose() {
-                if (HOVER_MEDIA.matches) {
-                    this.open = false;
-                    this.hoverOpened = false;
+                if (HOVER_MEDIA.matches && this.hoverOpened && !this.holdsFocus(this.$root)) {
+                    this.close();
                 }
-            },
-            // Called by alignPanel (x-effect on the panel div) whenever the panel opens.
-            // Switches to right-aligned positioning when the panel would overflow the viewport.
-            checkPanelAlign(el) {
-                this.$nextTick(() => {
-                    const rect = el.getBoundingClientRect();
-                    this.panelAlign = rect.right > window.innerWidth - 16 ? 'right-0' : 'left-0';
-                });
             },
             eventListeners: {
                 ['@pageshow.window'](event) {
@@ -724,6 +792,22 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         this.open = false;
                         this.hoverOpened = false;
                     }
+                },
+                ['@megamenu-item-opened.window'](event) {
+                    if (!this.$root.contains(event.target)) {
+                        this.close();
+                    }
+                },
+                ['@resize.window']() {
+                    this.placeOpenPanel();
+                },
+                // A picture without a stated size makes the panel wider when it arrives.
+                ['@load.capture']() {
+                    this.placeOpenPanel();
+                },
+                // A sticky header moves against the window while the page scrolls.
+                ['@scroll.window.passive']() {
+                    this.placeOpenPanel();
                 }
             }
         };
@@ -770,6 +854,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             grandUrl() {
                 return this.safeUrl(this.grand.url);
+            },
+            childCurrent() {
+                return this.isCurrentUrl(this.childUrl()) ? 'page' : null;
+            },
+            grandCurrent() {
+                return this.isCurrentUrl(this.grandUrl()) ? 'page' : null;
             },
             hasChildLabel() {
                 return !!(this.child.label && this.child.label.text);

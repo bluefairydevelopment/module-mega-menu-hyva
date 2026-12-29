@@ -11,8 +11,9 @@
         <!--
          * The mega menu Navigation decorator is injected into both Hyva menu blocks
          * as the 'viewModel' argument, scoped to these two blocks only (no global
-         * preference). The templates below read it with $block->getData('viewModel')
-         * instead of ViewModelRegistry::require(Navigation::class).
+         * preference). The templates below take the same shared instance from Hyva's
+         * ViewModelRegistry, which passes its cache tags on to the page; the argument stays
+         * for themes with a copy of a template that reads $block->getData('viewModel').
          *
          * This injection used to live in the BASE module's default.xml,
          * which named these Hyva-only blocks. It moved here unchanged; hyva_default is

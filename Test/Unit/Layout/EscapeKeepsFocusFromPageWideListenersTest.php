@@ -13,10 +13,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * BFDPROD-131 (2.1.1): a theme may listen for Escape on the whole window (a header search that
- * refocuses its button on any Escape). That listener runs after ours, as the event bubbles to the
- * window, and moved focus off the menu button the item had just returned it to. When the item
- * handles Escape (its panel was open) it stops the event there. The behaviour is proved in a
- * browser by Test/Playwright/tests/keyboard/escape-closes-panel.spec.ts; this pins the wiring.
+ * refocuses its button on any Escape), and moved focus off the menu button the item had just returned
+ * it to. The item listens on the window too, so that Escape closes a hovered panel wherever the focus
+ * is, and in the capture phase, so that it runs first. When it handles Escape (its panel was open) it
+ * stops the event there. The behaviour is proved in a browser by the core repository's
+ * MegaMenu/Test/Playwright/tests/hyva-wide.spec.ts; this pins the wiring.
  */
 #[CoversNothing]
 class EscapeKeepsFocusFromPageWideListenersTest extends TestCase
@@ -35,9 +36,14 @@ class EscapeKeepsFocusFromPageWideListenersTest extends TestCase
         return substr($template, $start, $end - $start);
     }
 
-    public function testAHandledEscapeStopsBeforeTheWindow(): void
+    public function testAHandledEscapeStopsBeforeTheListenersOfTheTheme(): void
     {
         $handler = $this->escapeHandler();
+
+        self::assertStringContainsString(
+            '@keydown.escape.window.capture="escape"',
+            (string) file_get_contents(dirname(__DIR__, 3) . '/view/frontend/templates/html/header/menu/desktop.phtml')
+        );
 
         self::assertStringContainsString('event.stopPropagation()', $handler);
         // Only a handled Escape is stopped: the closed-panel early return comes first.

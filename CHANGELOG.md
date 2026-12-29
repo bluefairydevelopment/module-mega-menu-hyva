@@ -2,7 +2,25 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A menu change shows on pages that are already cached.** The menu's cache tags did not reach the full page cache on Hyvä, so a saved menu item appeared only when the cache was flushed or ran out. This holds for Magento's own page cache and for Varnish.
+- A desktop panel always stands inside the window, at every width, each time it opens and after the window is resized. It was cut off in windows around 1024 px, and could change its place from one opening to the next.
+- A panel longer than the window can be scrolled to its end, under a sticky header too.
+- Escape closes a panel that hovering opened, wherever the keyboard focus is. A panel opened with a click or a key, or with the keyboard focus inside, no longer closes when the pointer leaves it. One panel is open at a time.
+- The menu bar shows at once, before the page's scripts have started.
+- Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
+- The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current.
+- The badge in the phone menu has its icon, and the default blue when no colour is set, as on the desktop.
+- Featured type *Image* without a picture no longer leaves an empty link and column.
+- The plain links, shown when a panel cannot load and for a category without a panel, use the URL and badge of a child override.
+- The badge of a subcategory stands beside its name in the panel, not below it.
+
 ### Changed
+
+- **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
+- For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
+- The menu templates' styles changed: rebuild your theme's CSS after the update.
 
 - The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
 - Comments in the code, and in the page source of the desktop menu, no longer carry our internal ticket numbers.

@@ -13,14 +13,30 @@ import vm from 'node:vm';
 const TEMPLATE = new URL('../../view/frontend/templates/html/header/menu/desktop.phtml', import.meta.url);
 const html = readFileSync(TEMPLATE, 'utf8');
 
+// What the script asks the browser for; a test sets what it needs.
+const browser = {
+    fetch: () => Promise.reject(new Error('no answer set')),
+    clientWidth: 1280
+};
+
 function loadComponents() {
     const match = html.match(/\n<script>\n([\s\S]*?)\n<\/script>\n<\?php \$hyvaCsp->registerInlineScript\(\) \?>/);
     assert.ok(match, 'the inline script was not found');
     const registered = {};
     let onInit = null;
     const sandbox = {
-        window: { matchMedia: () => ({ matches: true }), innerWidth: 1280 },
+        window: {
+            matchMedia: () => ({ matches: true }),
+            innerHeight: 700,
+            location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
+        },
         document: {
+            documentElement: {
+                get clientWidth() {
+                    return browser.clientWidth;
+                }
+            },
+            activeElement: null,
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -32,6 +48,11 @@ function loadComponents() {
                 registered[name] = fn;
             }
         },
+        fetch: (...args) => browser.fetch(...args),
+        AbortController,
+        URL,
+        setTimeout,
+        clearTimeout,
         console
     };
     vm.runInNewContext(match[1], sandbox);
@@ -45,7 +66,12 @@ function loadComponents() {
 function item(root, panelItemId) {
     const dispatched = [];
     const it = Object.assign(Object.create(root), components.megaMenuDesktopItem());
-    it.$root = { dataset: { panelItemId: String(panelItemId) } };
+    it.$root = {
+        dataset: { panelItemId: String(panelItemId) },
+        parentElement: { querySelector: () => null },
+        querySelector: () => null,
+        contains: () => false
+    };
     it.$dispatch = (name, detail) => {
         dispatched.push([name, { ...detail }]);
         root.onOpenPanel({ detail });
@@ -55,6 +81,8 @@ function item(root, panelItemId) {
 }
 
 const components = loadComponents();
+
+const asked = (dispatched) => dispatched.filter(([name]) => name === 'megamenu-open-panel');
 
 function root() {
     const r = components.megaMenuDesktop();
@@ -84,7 +112,7 @@ test('hover opens the panel and asks the root for its content', () => {
     it.hoverOpen();
     assert.equal(it.open, true);
     assert.equal(it.hoverOpened, true);
-    assert.deepEqual(dispatched, [['megamenu-open-panel', { itemId: 7 }]]);
+    assert.deepEqual(asked(dispatched), [['megamenu-open-panel', { itemId: 7 }]]);
     assert.deepEqual(r.fetched, [7]);
 });
 
@@ -93,7 +121,8 @@ test('an item without a panel asks for nothing', () => {
     const { it, dispatched } = item(r, 0);
     it.hoverOpen();
     it.toggle();
-    assert.deepEqual(dispatched, []);
+    assert.equal(it.open, true);
+    assert.deepEqual(asked(dispatched), []);
     assert.equal(it.panelLoaded(), false);
     assert.equal(it.panelFailed(), false);
 });
@@ -103,7 +132,7 @@ test('toggle opens and asks for the panel; a click after hover keeps it open', (
     const { it, dispatched } = item(r, 3);
     it.toggle();
     assert.equal(it.open, true);
-    assert.deepEqual(dispatched, [['megamenu-open-panel', { itemId: 3 }]]);
+    assert.deepEqual(asked(dispatched), [['megamenu-open-panel', { itemId: 3 }]]);
     it.toggle();
     assert.equal(it.open, false);
 
@@ -129,15 +158,221 @@ test('skeleton shows while open and neither loaded nor failed', () => {
     assert.equal(it.showSkeleton(), false);
 });
 
-test('alignPanel measures only an open panel', () => {
+test('alignPanel places only an open panel, once it is shown', () => {
     const { it } = item(root(), 5);
     const seen = [];
-    it.checkPanelAlign = (el) => seen.push(el);
+    const later = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$nextTick = (fn) => later.push(fn);
     it.$el = 'panel-div';
     it.alignPanel();
+    assert.equal(later.length, 0);
     it.open = true;
     it.alignPanel();
+    assert.deepEqual(seen, [], 'measured before Alpine shows it');
+    later.forEach((fn) => fn());
     assert.deepEqual(seen, ['panel-div']);
+});
+
+/** The left and right edge of a panel in the window, as placePanel() puts it. */
+function placed(itemLeft, width, align = 'start', panel = { style: {} }) {
+    const { it } = item(root(), 5);
+    it.$root.getBoundingClientRect = () => ({ left: itemLeft, width: 60, bottom: 100 });
+    Object.assign(panel, { offsetWidth: width, dataset: { megamenuPanel: align } });
+    it.placePanel(panel);
+    const left = itemLeft + parseFloat(panel.style.left);
+
+    return [left, left + width];
+}
+
+test('a panel starts at its item and stays inside the window', () => {
+    browser.clientWidth = 1024;
+    assert.deepEqual(placed(100, 640), [100, 740]);
+    assert.deepEqual(placed(500, 640), [368, 1008]);
+    assert.deepEqual(placed(900, 640), [368, 1008]);
+    assert.deepEqual(placed(2, 640), [16, 656]);
+    assert.deepEqual(placed(400, 160, 'center'), [350, 510]);
+    assert.deepEqual(placed(20, 160, 'center'), [16, 176]);
+    browser.clientWidth = 1280;
+});
+
+test('a panel opened again stands where it stood, and a long one ends above the bottom of the window', () => {
+    const panel = { style: {} };
+    const first = placed(900, 640, 'start', panel);
+    assert.deepEqual(placed(900, 640, 'start', panel), first);
+    // 700 high, the bar ends at 100, 16 of margin.
+    assert.equal(panel.style.maxHeight, '584px');
+});
+
+test('resizing, scrolling and a picture that arrives place the open panel again, and only that', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const events = ['@resize.window', '@scroll.window.passive', '@load.capture'];
+    events.forEach((name) => it.eventListeners[name].call(it));
+    assert.deepEqual(seen, []);
+    it.open = true;
+    events.forEach((name) => it.eventListeners[name].call(it));
+    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
+});
+
+test('the pointer closes only a panel it opened, and none that holds the keyboard focus', () => {
+    const hovered = item(root(), 5).it;
+    hovered.hoverOpen();
+    hovered.canHoverClose();
+    assert.equal(hovered.open, false);
+
+    const clicked = item(root(), 5).it;
+    clicked.toggle();
+    clicked.canHoverClose();
+    assert.equal(clicked.open, true);
+
+    const tabbed = item(root(), 5).it;
+    tabbed.hoverOpen();
+    tabbed.$root.querySelector = (selector) => (selector.includes(':focus-visible') ? {} : null);
+    tabbed.canHoverClose();
+    assert.equal(tabbed.open, true);
+});
+
+test('hovering changes nothing while another panel holds the keyboard focus', () => {
+    const { it, dispatched } = item(root(), 5);
+    it.$root.parentElement.querySelector = () => ({});
+    it.hoverOpen();
+    assert.equal(it.open, false);
+    assert.deepEqual(dispatched, []);
+});
+
+test('an item closes when another one opens, and not on its own event', () => {
+    const { it } = item(root(), 5);
+    const event = { target: 'button' };
+    it.open = true;
+    it.$root.contains = () => true;
+    it.eventListeners['@megamenu-item-opened.window'].call(it, event);
+    assert.equal(it.open, true);
+    it.$root.contains = () => false;
+    it.eventListeners['@megamenu-item-opened.window'].call(it, event);
+    assert.equal(it.open, false);
+});
+
+test('Escape closes a hovered panel with the focus elsewhere, and leaves the focus alone', () => {
+    const { it } = item(root(), 5);
+    let stopped = 0;
+    let focused = 0;
+    const event = { stopPropagation: () => { stopped += 1; } };
+    it.$el = { contains: () => false, querySelector: () => ({ focus: () => { focused += 1; } }) };
+    it.escape(event);
+    assert.equal(stopped, 0, 'an Escape with nothing open must reach the page');
+    it.hoverOpen();
+    it.escape(event);
+    assert.equal(it.open, false);
+    assert.equal(stopped, 1);
+    assert.equal(focused, 0);
+    it.hoverOpen();
+    it.$el.contains = () => true;
+    it.escape(event);
+    assert.equal(focused, 1);
+});
+
+/** The root component of a page with this GraphQL address, with no link in its menu. */
+function started(graphqlUrl, links = []) {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: { storeCode: 'en', graphqlUrl }, querySelectorAll: () => links };
+    r.init();
+    return r;
+}
+
+test('the panel request goes to the address of the page: host of the window, path of the store', () => {
+    assert.equal(started('https://shop.example/graphql/').graphqlPath, '/graphql');
+    assert.equal(started('http://shop.example/en/graphql/').graphqlPath, '/en/graphql');
+    assert.equal(started('https://shop.example/shop/index.php/graphql/').graphqlPath, '/shop/index.php/graphql');
+});
+
+test('a panel is asked for with GET, the Store header and no copy in the browser', async () => {
+    const r = started('https://shop.example/shop/graphql/');
+    const requests = [];
+    browser.fetch = async (url, options) => {
+        requests.push([url, options]);
+        return { json: async () => ({ data: { megaMenuPanel: { columns: [], featured: null } } }) };
+    };
+    await r.fetchPanel(7);
+    await r.fetchPanel(7);
+
+    const [url, options] = requests[0];
+    const address = new URL(url, 'https://shop.example');
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.body, undefined);
+    assert.equal(options.headers.Store, 'en');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(address.pathname, '/shop/graphql');
+    assert.equal(address.searchParams.get('variables'), '{"categoryId":7}');
+    assert.match(address.searchParams.get('query'), /^query MegaMenuPanel\(\$categoryId: Int!\) \{ megaMenuPanel/);
+    assert.doesNotMatch(address.searchParams.get('query'), /\s\s|\n/);
+    assert.ok(url.length < 1000, `the address is ${url.length} long`);
+    assert.equal(requests[1][0], url, 'a cache keeps one answer per address');
+    assert.equal(r.isPanelLoaded(7), true);
+});
+
+test('a refused request shows the plain links', async () => {
+    const r = started('/graphql/');
+    browser.fetch = async () => ({ json: async () => ({ errors: [{ message: 'no GET here' }] }) });
+    await r.fetchPanel(7);
+    assert.equal(r.hasPanelError(7), true);
+    assert.equal(r.isPanelLoaded(7), false);
+});
+
+test('Featured type Image without a picture leaves no column', async () => {
+    const r = started('/graphql/');
+    const answer = (url) => async () => ({
+        json: async () => ({
+            data: {
+                megaMenuPanel: {
+                    columns: [{ items: [] }],
+                    featured: { type: 'image', image_url: url, image_link: '/gear.html' }
+                }
+            }
+        })
+    });
+    browser.fetch = answer(null);
+    await r.fetchPanel(7);
+    assert.equal(r.panelCache[7].featured, null);
+    assert.equal(r.megaMenuPanelGridStyle(r.panelCache[7]), 'grid-template-columns: minmax(10rem, 16rem)');
+    browser.fetch = answer('/media/a.png');
+    await r.fetchPanel(8);
+    assert.equal(r.panelCache[8].featured.image_url, '/media/a.png');
+});
+
+test('links to the open page are marked, whatever their query, anchor or trailing slash', () => {
+    const r = started('/graphql/');
+    for (const url of ['https://shop.example/en/gear.html', '/en/gear.html/', '/en/gear.html?a=1#top']) {
+        assert.equal(r.isCurrentUrl(url), true, url);
+    }
+    for (const url of ['#', '', '/en/gear', '/gear.html', 'https://other.example/en/gear.html']) {
+        assert.equal(r.isCurrentUrl(url), false, url);
+    }
+
+    const button = {};
+    const link = (href, seeAll) => ({
+        getAttribute: () => href,
+        setAttribute(name, value) {
+            this[name] = value;
+        },
+        classList: { contains: () => seeAll },
+        closest: () => ({
+            querySelector: () => ({
+                setAttribute: (name, value) => {
+                    button[name] = value;
+                }
+            })
+        })
+    });
+    const links = [link('/en/men.html', true), link('/en/gear.html', false)];
+    started('/graphql/', links);
+    assert.equal(links[0]['aria-current'], undefined);
+    assert.equal(links[1]['aria-current'], 'page');
+    assert.deepEqual(button, {});
+    started('/graphql/', [link('/en/gear.html', true)]);
+    assert.deepEqual(button, { 'aria-current': 'page' });
 });
 
 function panelFor(data) {
@@ -200,6 +435,10 @@ test('loop methods read the x-for item and keep the URL and colour rules', () =>
     assert.equal(p.hasChildLabel.call(child), true);
     assert.equal(p.childLabelStyle.call(child), 'background-color: #2563eb');
     assert.equal(p.hasGrandchildren.call(child), true);
+    assert.equal(p.childCurrent.call(child), null);
+    assert.equal(p.childCurrent.call(scope({ child: { url: '/en/gear.html' } })), 'page');
+    assert.equal(p.grandCurrent.call(scope({ grand: { url: '/en/gear.html' } })), 'page');
+    assert.equal(p.grandCurrent.call(scope({ grand: { url: '/en/men.html' } })), null);
 
     const plain = scope({ child: { url: '/shoes.html', label: null, children: [] } });
     assert.equal(p.childUrl.call(plain), '/shoes.html');

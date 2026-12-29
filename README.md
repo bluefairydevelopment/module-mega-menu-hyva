@@ -128,8 +128,8 @@ On hover over a category with mega menu enabled:
 1. **Panel Fetch**: Fires the `megaMenuPanel` GraphQL query to load dynamic panel content.
 2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController).
 3. **Panel Render**: Displays the panel with its columns of child links and the featured image, CMS block or product list.
-4. **Panel Alignment**: Automatically switches to right-aligned positioning if the panel would overflow the viewport.
-5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch).
+4. **Panel Alignment**: Opens at the item's left edge and moves as far to the left as it takes to stay inside the window, also after the window is resized. A panel longer than the window scrolls.
+5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch). The pointer closes only a panel it opened: one opened with a click or a key, or with the keyboard focus inside, stays until Escape, a click outside or another item.
 6. **Panel Cache**: Caches loaded panels in memory for 5 minutes (per-item TTL) to avoid redundant queries.
 7. **One toggle per item, with its chevron**: An item with a panel or child links is a single button - its name and a chevron
    (pointing down when closed, turned up when open) - that opens the panel with Enter, Space or a click, and fetches its content
@@ -179,7 +179,7 @@ would carry the nonce of an earlier request.
 
 ### Cache Invalidation
 
-Per-item cache tags are set automatically by the core `Navigation` ViewModel. The Hyva templates read these identities and apply them to the block, ensuring fine-grained full-page cache (FPC) invalidation when a mega menu item is updated in the admin. Since this release the identities include the `bluefairy_megamenu` sentinel, which creating or deleting a menu row or child override, enabling a row, moving it to another store view and any CMS Page / Custom Link row save purge, so a new menu row (a CMS Page or Custom Link item, a newly enriched category) shows at once (before, it waited for the header blocks' hour); an edit of a shown row or of a child override purges the row's own tag, which the header carries; a linked CMS page's save purges the header too (`cms_p_<id>`). Label colours, font sizes, border radii and admin-entered URLs are printed through the core module's rules (`LabelStyle`, `SafeUrl`): the same values are accepted on Hyvä and Luma.
+The core `Navigation` ViewModel gives the menu's cache tags. The templates take it from Hyvä's `ViewModelRegistry`, which adds the tags to the page's `X-Magento-Tags` header, so a menu change in the admin renews the cached pages that show the menu. With Varnish the menu is a fragment of its own (ESI), and the fragment carries the tags instead of the page; this needs Magento's *Blocks HTML output* cache type to be on, as it is by default. Since this release the identities include the `bluefairy_megamenu` sentinel, which creating or deleting a menu row or child override, enabling a row, moving it to another store view and any CMS Page / Custom Link row save purge, so a new menu row (a CMS Page or Custom Link item, a newly enriched category) shows at once (before, it waited for the header blocks' hour); an edit of a shown row or of a child override purges the row's own tag, which the header carries; a linked CMS page's save purges the header too (`cms_p_<id>`). Label colours, font sizes, border radii and admin-entered URLs are printed through the core module's rules (`LabelStyle`, `SafeUrl`): the same values are accepted on Hyvä and Luma.
 
 ---
 
@@ -220,28 +220,13 @@ The desktop component uses the `megaMenuPanel` GraphQL query (provided by `BlueF
 ```graphql
 query MegaMenuPanel($categoryId: Int!) {
   megaMenuPanel(category_id: $categoryId) {
-    category_id
-    column_count
     columns {
       items {
         id
         name
         url
-        level
-        sort_order
-        is_enabled
-        label { text color icon }
-        has_panel
-        children {
-          id
-          name
-          url
-          level
-          sort_order
-          is_enabled
-          label { text color icon }
-          has_panel
-        }
+        label { text color }
+        children { id name url }
       }
     }
     featured {
@@ -258,6 +243,8 @@ query MegaMenuPanel($categoryId: Int!) {
 **Query Behavior:**
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
 - **CMS Block HTML Sanitization**: Before Alpine inserts a CMS block, `sanitizeCmsHtml()` removes the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`; every attribute whose name starts with `on`, and `srcdoc`; and the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value starts with `javascript:`, `data:` or `vbscript:`. Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of defence: let only people you trust edit CMS blocks.
@@ -319,7 +306,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - The GraphQL query took longer than 8 seconds and was abandoned (it is tried again when the panel next opens). Check server-side PHP/MySQL performance.
 - Confirm the GraphQL endpoint is responding: use Postman or the browser Network tab to test `/graphql` directly.
 - Check `var/log/system.log` and `var/log/exception.log` for database or GraphQL resolver errors.
-- If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited.
+- If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited, and that it accepts GET requests.
 
 **Featured image not displaying**
 

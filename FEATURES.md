@@ -69,8 +69,9 @@ When the user hovers over a top-level category that has mega menu enabled, a meg
 - It starts with a **See all <category>** link to the category page, then the category tree
 - The panel remains open while the mouse is over the panel itself
 - The panel displays category tree, featured image, featured CMS block, or featured products (depending on configuration)
-- The panel is at least 40rem wide and at most the `max-w-screen-xl` width (`min-w-[40rem] max-w-screen-xl`); it
-  opens aligned to the item's left edge, or to its right edge when it would overflow the window
+- The panel is at least 40rem and at most 80rem wide, and never wider than the window; it opens at the item's left
+  edge and moves as far to the left as it takes to stay inside the window, also after the window is resized
+- A panel longer than the window scrolls to its end, under a sticky header too
 - The panel is positioned below the navigation bar and floats above page content
 
 ---
@@ -85,6 +86,8 @@ When the user moves the mouse away from both the category link and the open pane
 - The panel closes when the mouse exits the bounding box of the category link and the open panel
 - Closing is immediate (no delay)
 - The panel does not close while the user is interacting with content inside the panel (e.g., hovering over a subcategory link)
+- The mouse closes only a panel it opened. A panel opened with a click or a key, or with the keyboard focus inside, stays
+  open until Escape, a click outside or the opening of another item
 
 ---
 
@@ -116,8 +119,7 @@ query; the settings are the core module's (see `MegaMenu/FEATURES.md`, section 2
 - A child with a child override shows its label badge beside its name, and links to the override's URL when that
   URL passes the shared rule (otherwise to its category, as on the phone menu).
 - The columns stand one under the other in one track, 10 to 16rem wide; a featured image or products get the rest of
-  the panel's width. The panel is at least 40rem wide and moves to the right-hand edge when it would
-  overflow the viewport.
+  the panel's width. The panel is at least 40rem wide and stays inside the window.
 
 ---
 
@@ -132,7 +134,8 @@ An *Image* panel shows a picture beside the links, as wide as the rest of the pa
   `http(s)://` or root-relative URL - the server (`Model\SafeUrl`) and the browser (`safeUrl()`) both refuse
   `//host`, a backslash and control characters - otherwise from the uploaded *Featured Image* in
   `pub/media/bluefairy/megamenu/` (the core's `Model\FeaturedImage`).
-- It links to the row's *Custom URL*, else to the category.
+- It links to the row's *Custom URL*, else to the category; the category's name is the picture's text for screen readers.
+- An *Image* panel without a picture shows the links only.
 
 ---
 
@@ -180,7 +183,7 @@ A label badge can be applied to a top-level category to display a small label be
 ![Desktop label badge on menu item](docs/images/desktop-label-badge.png)
 
 **Badge behaviour:**
-- The badge displays as a small inline element next to the category link text, on desktop and mobile.
+- The badge displays as a small inline element next to the category link text, with the same icon and colours on desktop and mobile.
 - Its text, hex background colour, font size and corner radius come from the category's menu row (the size and
   radius fall back to the store's defaults).
 - It does not affect hover or click behaviour of the category link.
@@ -218,11 +221,13 @@ When the user hovers over a category and the panel is loading from GraphQL, a sk
 Panel content is fetched on-demand via GraphQL on the first hover over a category.
 
 **Fetch behaviour:**
-- The `megaMenuPanel` GraphQL query is sent to the Magento GraphQL endpoint
+- The `megaMenuPanel` GraphQL query is sent to the store's own GraphQL address with GET, so that Magento's page cache or
+  Varnish can keep the answer for the next shopper; the browser keeps no copy of its own
 - The query includes the category ID and requests the panel structure, featured content, and child categories
 - A loaded panel is reused for 5 minutes on the same page, then fetched again
 - An **AbortController with an 8-second timeout** cancels the request if it takes longer than 8 seconds
-- If the request fails (a GraphQL error or a network error), the panel shows plain child category links instead
+- If the request fails (a GraphQL error or a network error), the panel shows plain child category links instead, each
+  with the URL and badge of its child override
 - An abandoned (timed-out) request is not a failure: the skeleton stays, and the next opening fetches again
 
 **GraphQL Query:**
@@ -230,28 +235,13 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 ```graphql
 query MegaMenuPanel($categoryId: Int!) {
   megaMenuPanel(category_id: $categoryId) {
-    category_id
-    column_count
     columns {
       items {
         id
         name
         url
-        level
-        sort_order
-        is_enabled
-        label { text color icon }
-        has_panel
-        children {
-          id
-          name
-          url
-          level
-          sort_order
-          is_enabled
-          label { text color icon }
-          has_panel
-        }
+        label { text color }
+        children { id name url }
       }
     }
     featured {
@@ -363,11 +353,11 @@ The mega menu supports keyboard navigation and screen reader accessibility.
 
 ### 5.1 Escape Key Closes Panel
 
-Pressing the **Escape** key closes the open panel (`desktop.phtml`: `@keydown.escape="escape"` on the item;
+Pressing the **Escape** key closes the open panel (`desktop.phtml`: `@keydown.escape.window.capture="escape"` on the item;
 `mobile.phtml`: `@keydown.escape.stop.prevent="close"` on the sub-menu).
 
 **Escape behaviour:**
-- On desktop: closes the item's open panel; when focus was inside the item (its links or its panel), focus returns
+- On desktop: closes the open panel wherever the focus is, also one that hovering opened; when focus was inside the item (its links or its panel), focus returns
   to the item's toggle button (its name and chevron) - the control that opens the panel - or, for an item without one, to its link
   (focus does not stay on a link of the hidden panel)
 - An Escape that closes a desktop panel goes no further than the menu, so a theme listening for Escape on the whole
@@ -392,9 +382,12 @@ The panel's links are ordinary links in the page's tab order; there is no focus 
 - Once the panel is open, **Tab** moves through its links: first **See all <category>** (the category page), then the child
   categories and featured content links
 - **Tab** from the panel's last link moves on to the next item of the menu bar; the panel stays open until
-  Escape, a click outside the item or the pointer leaving it
+  Escape, a click outside the item or the opening of another item
+- The link to the page that is open carries `aria-current="page"`, and so does the button of an item whose own category
+  page is open
 - The menu bar is a `<nav>` labelled "Main menu"; the panel is a plain region of the page - no `role`,
   no `aria-modal`
+- The phone menu is a dialog labelled "Main menu"
 - On mobile, opening a sub-menu moves focus to its back button and closing it returns focus to the item's button
 
 ---
@@ -412,7 +405,7 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 | Component | On | Holds |
 |-----------|----|-------|
 | `megaMenuDesktop` | The menu root | The panel data shared by all items: `panelCache`, `panelCacheTimes`, `panelErrors`, `panelFetching` (each keyed by category id), and the GraphQL fetch. |
-| `megaMenuDesktopItem` | Each top-level `<li>` | That item's state: `open`, `hoverOpened`, `panelAlign`, and `panelItemId`, read from the item's `data-panel-item-id` attribute (0 when the item has no panel). |
+| `megaMenuDesktopItem` | Each top-level `<li>` | That item's state: `open`, `hoverOpened` and `panelItemId`, read from the item's `data-panel-item-id` attribute (0 when the item has no panel). |
 | `megaMenuDesktopPanel` | The loaded panel | The panel's content; its methods (`featuredType()`, `isFeaturedImage()`, `childUrl()` and so on) stand in for expressions. |
 
 ### 6.2 Methods & Event Handling
@@ -421,8 +414,9 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 |--------|-----------|---------|
 | `openPanel(itemId)` | `megaMenuDesktop` | Fetches the item's panel unless it is already loaded, has failed or is being fetched. |
 | `onOpenPanel(event)` | `megaMenuDesktop` | Handles the `megamenu-open-panel` event an item sends when its button opens it, and calls `openPanel()`. |
-| `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel on mouse enter and close it on mouse leave. |
+| `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel on mouse enter, and close a panel that hovering opened on mouse leave. |
 | `toggle()` | `megaMenuDesktopItem` | The item button: Enter, Space or a click opens or closes the panel (a click on a panel that hovering opened keeps it open). |
+| `alignPanel()` / `placePanel(panel)` | `megaMenuDesktopItem` | Keep the open panel inside the window: when it opens, when its content arrives, and when the window is resized or scrolled. |
 | `close()` / `escape(event)` | `megaMenuDesktopItem` | Close the panel on a click outside, or on Escape, which returns focus to the item's button when focus was inside the item. |
 
 **The item's listeners, as written in the template:**
@@ -430,10 +424,12 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 ```html
 <li x-data="megaMenuDesktopItem" x-bind="eventListeners" data-panel-item-id="12"
     @mouseenter="hoverOpen" @mouseleave="canHoverClose"
-    @click.outside="close" @keydown.escape="escape">
+    @click.outside="close" @keydown.escape.window.capture="escape">
 ```
 
-`eventListeners` closes the panel when the browser restores the page from its back-forward cache (`pageshow`).
+`eventListeners` closes the panel when the browser restores the page from its back-forward cache (`pageshow`) and when
+another item opens (`megamenu-item-opened`), and places the open panel again when the window is resized or scrolled or a
+picture in it has loaded.
 
 ### 6.3 GraphQL Integration
 

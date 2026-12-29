@@ -311,26 +311,19 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
     }
 
     /**
-     * desktop.phtml binds `:class="panelAlign"`; panelAlign only ever holds
-     * left-0 or right-0. The @source glob covers them ONLY because both appear
-     * as literals in the same scanned .phtml. If someone moves that Alpine data
-     * out of the template, the glob stops covering the binding and the panel
-     * mis-aligns silently. This photographs that safety.
+     * The @source glob is a plain-text scan: a class name that only a script puts together is not in the
+     * stylesheet. No template binds classes, so there is none to miss.
      */
-    public function testTheAlpineBoundClassTokensAreLiteralInAScannedTemplate(): void
+    public function testNoTemplateBindsAClassTheScanCannotSee(): void
     {
-        $desktop = self::packageRoot() . '/view/frontend/templates/html/header/menu/desktop.phtml';
-        self::assertFileExists($desktop, 'desktop.phtml moved - retarget this test');
-        $html = (string) file_get_contents($desktop);
-
-        self::assertStringContainsString(':class="panelAlign"', $html, 'the panelAlign binding moved - retarget this test');
-        foreach (["'left-0'", "'right-0'"] as $token) {
-            self::assertStringContainsString(
-                $token,
-                $html,
-                'panelAlign can hold ' . $token . ' but that class token is not literal in the scanned '
-                . 'template, so the Tailwind build purges it. Keep it literal here or add an '
-                . '@source inline(...) safelist to view/frontend/tailwind/module.css'
+        $bound = '/\s(?:x-bind)?:class="/';
+        self::assertMatchesRegularExpression($bound, '<div :class="panelAlign">', 'the check must see a binding');
+        foreach (self::shippedTemplates() as $template) {
+            self::assertDoesNotMatchRegularExpression(
+                $bound,
+                (string) file_get_contents($template),
+                basename($template) . ' binds a class: keep every name it can hold literal in the template, or add '
+                . 'an @source inline(...) safelist to view/frontend/tailwind/module.css'
             );
         }
     }
