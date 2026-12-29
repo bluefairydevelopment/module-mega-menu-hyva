@@ -69,6 +69,23 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                 'desktop.phtml',
                 '/^https?:\/\//i.test(url) || /^\/(?!\/)/.test(url)',
             ],
+            'GraphQL errors or timeouts in the console' => [
+                '/Console\) for GraphQL errors|browser console for (?:network errors or timeout|the `\[MegaMenu)'
+                    . '|a failed panel fetch is reported/i',
+                'desktop.phtml',
+                'if (data.errors || !data.data || !data.data.megaMenuPanel) { '
+                    . 'this.panelErrors[itemId] = true; } else {',
+            ],
+            'event handlers of a block that run' => [
+                '/attributes will fire|block rendering will execute scripts/i',
+                'desktop.phtml',
+                "if (name.startsWith('on') || name === 'srcdoc') { el.removeAttribute(attr.name);",
+            ],
+            'a skeleton in the shape of the panel' => [
+                '/skeleton (?:mimics|fades out)|placeholder columns/i',
+                'desktop.phtml',
+                '<template x-if="showSkeleton"> <div class="megamenu-panel-skeleton animate-pulse space-y-2"',
+            ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];
     }
@@ -80,6 +97,81 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         foreach (self::DOCUMENTS as $document) {
             self::assertDoesNotMatchRegularExpression($wrong, $this->read($document), $document);
         }
+    }
+
+    /** The labels of the core module's forms, which are not in this package. */
+    public function testNoDocumentGivesAFieldANameTheAdminDoesNotShow(): void
+    {
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/Is Enabled(?:\*\*)? =|Featured Type (?:=|is set)|\*\*Label Text\*\* set'
+                    . '|Label Badge (?:Text|Color|Icon)'
+                    . '|\*\*Mega Menu\*\* tab|Show Banner on Mobile, per store and per category'
+                    . '|`sort_order` to NULL in the admin/',
+                $this->read($document),
+                $document
+            );
+        }
+        self::assertStringContainsString('**Enable Mega Menu**', $this->read('README.md'));
+        self::assertStringContainsString('**Featured Content Type = Image**', $this->read('FEATURES.md'));
+    }
+
+    /** Both documents list what sanitizeCmsHtml() removes: all of it, and nothing it leaves in place. */
+    public function testTheDocumentsListEverythingTakenOutOfACmsBlock(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertSame(1, preg_match(
+            "/root\.querySelectorAll\( '([^']+)' \+ '([^']+)' \)\.forEach\(el => el\.remove\(\)\)/",
+            $menu,
+            $elements
+        ));
+        self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
+        self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
+        self::assertStringContainsString("if (name.startsWith('on') || name === 'srcdoc') {", $menu);
+
+        $removed = [
+            'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
+            'every attribute whose name starts with `on`, and `srcdoc`',
+            'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
+            'where the value starts with ' . $this->inWords(
+                array_map(static fn (string $scheme): string => $scheme . ':', explode('|', $schemes[1])),
+                'or'
+            ),
+            'Everything else stays',
+        ];
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            foreach ($removed as $words) {
+                self::assertStringContainsString($words, $this->read($document), $document);
+            }
+        }
+    }
+
+    /**
+     * `a`, `b` and `c`.
+     *
+     * @param list<string> $names
+     */
+    private function inWords(array $names, string $word): string
+    {
+        $quoted = array_map(static fn (string $name): string => '`' . $name . '`', $names);
+        $last = (string) array_pop($quoted);
+
+        return implode(', ', $quoted) . ' ' . $word . ' ' . $last;
+    }
+
+    public function testTheFeatureListPutsACmsBlockAboveTheLinks(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        $block = strpos($menu, 'x-html="cmsBlockHtml"');
+        $links = strpos($menu, '<div class="megamenu-columns ');
+        self::assertIsInt($block);
+        self::assertIsInt($links);
+        self::assertLessThan($links, $block);
+
+        self::assertStringContainsString(
+            "renders an active CMS block above the links, across the panel's width",
+            $this->read('FEATURES.md')
+        );
     }
 
     /** Both forms of the core module offer 1 to 6. */
