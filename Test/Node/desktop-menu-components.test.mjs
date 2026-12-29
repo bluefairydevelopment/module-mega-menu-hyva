@@ -418,6 +418,68 @@ test('a refused request shows the plain links', async () => {
     assert.equal(r.isPanelLoaded(7), false);
 });
 
+/** An answer that never comes: the request ends only when it is given up. */
+const never = (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('given up'), { name: 'AbortError' })));
+});
+
+/** An answer with this panel. */
+const answered = (megaMenuPanel) => async () => ({ json: async () => ({ data: { megaMenuPanel } }) });
+
+test('a panel without an answer shows the plain links after 8 seconds, and the next opening asks again', async () => {
+    const r = started('/graphql/');
+    const { it } = item(r, 7);
+    let asks = 0;
+    const answer = (how) => {
+        browser.fetch = (...args) => {
+            asks += 1;
+            return how(...args);
+        };
+    };
+    const settled = () => new Promise((resolve) => { setImmediate(resolve); });
+
+    answer(never);
+    it.toggle();
+    wait(7999);
+    await settled();
+    assert.equal(it.showSkeleton(), true, 'gave up too early');
+    wait(8000);
+    await settled();
+    assert.equal(it.showSkeleton(), false, 'the skeleton stays for good');
+    assert.equal(it.panelFailed(), true, 'the plain links do not show');
+    it.toggle();
+
+    answer(async () => ({ json: async () => ({ errors: [{ message: 'too many requests' }] }) }));
+    it.toggle();
+    assert.equal(asks, 2, 'the opening after a timeout does not ask');
+    assert.equal(it.showSkeleton(), true);
+    await settled();
+    assert.equal(it.panelFailed(), true);
+    it.toggle();
+
+    answer(answered({ columns: [], featured: null }));
+    it.toggle();
+    assert.equal(asks, 3, 'the opening after a refusal does not ask');
+    await settled();
+    assert.equal(it.panelLoaded(), true);
+    assert.equal(it.panelFailed(), false, 'the plain links show beside the panel');
+    it.toggle();
+    it.toggle();
+    assert.equal(asks, 3, 'a loaded panel is asked for again');
+});
+
+test('the plain links of an open panel stay when the pointer comes back to it', () => {
+    const r = root();
+    const { it } = item(r, 7);
+    it.toggle();
+    r.panelErrors[7] = true;
+    hover(it);
+    assert.deepEqual(r.fetched, [7], 'asked again under the pointer');
+    it.toggle();
+    hover(it);
+    assert.deepEqual(r.fetched, [7, 7], 'control: the next opening asks');
+});
+
 test('Featured type Image without a picture leaves no column', async () => {
     const r = started('/graphql/');
     const answer = (url) => async () => ({

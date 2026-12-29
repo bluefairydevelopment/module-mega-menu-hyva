@@ -47,9 +47,9 @@ HTML LONG DESCRIPTION
         responsive.
       </li>
       <li>
-        <strong>Graceful Fallback</strong> — If the GraphQL query fails, the menu falls back to
-        plain child links automatically; a request still running after 8 seconds is abandoned and
-        tried again the next time the panel opens.
+        <strong>Graceful Fallback</strong> — If the GraphQL query fails or takes longer than 8
+        seconds, the menu falls back to plain child links automatically, and asks again the next
+        time the panel opens.
         Zero broken menus, zero blank panels.
       </li>
       <li>
@@ -164,8 +164,8 @@ HTML LONG DESCRIPTION
       </li>
       <li>
         <strong>8-Second Timeout</strong> — A panel request still running after 8 seconds is
-        abandoned (AbortController) and tried again on the next hover; a failed query shows the plain
-        child links instead.
+        abandoned (AbortController): the plain child links show instead, as after a failed query, and
+        the next opening asks again.
       </li>
       <li>
         <strong>No Stylesheet of Its Own</strong> — All styling is Tailwind CSS utility classes, built into

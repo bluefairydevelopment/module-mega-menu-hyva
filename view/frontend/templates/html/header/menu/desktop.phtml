@@ -521,7 +521,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     : '#2563eb';
             },
             openPanel(itemId) {
-                if (!this.isPanelLoaded(itemId) && !this.panelErrors[itemId] && !this.panelFetching[itemId]) {
+                if (!this.isPanelLoaded(itemId) && !this.panelFetching[itemId]) {
                     this.fetchPanel(itemId);
                 }
             },
@@ -615,7 +615,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const featuredCol = hasFeatured ? ' minmax(0, 1fr)' : '';
                 return 'grid-template-columns: ' + dataCols + featuredCol;
             },
+            // Without an answer in 8 seconds, or with a refusal, the panel shows the plain links. That holds
+            // until the next opening, which asks again.
             async fetchPanel(itemId) {
+                delete this.panelErrors[itemId];
                 this.panelFetching[itemId] = true;
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 8000);
@@ -654,10 +657,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         this.panelCacheTimes[itemId] = Date.now();
                     }
                 } catch (e) {
-                    if (e && e.name === 'AbortError') {
-                        // Timeout or navigation — not a real error, don't mark as failed.
-                    } else {
-                        this.panelErrors[itemId] = true;
+                    this.panelErrors[itemId] = true;
+                    // Our own timeout, or the shopper has left the page: nothing for the console.
+                    if (!e || e.name !== 'AbortError') {
                         console.error('[MegaMenu] panel fetch failed for id', itemId, e);
                     }
                 } finally {
@@ -695,6 +697,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             openHovered() {
                 // Somebody is in a panel with the keyboard: the pointer passing by changes nothing.
                 if (this.holdsFocus(this.$root.parentElement)) {
+                    return;
+                }
+                // The pointer comes back to an open panel with the plain links: they stay under it.
+                if (this.open && this.panelFailed()) {
                     return;
                 }
                 this.canHoverOpen();

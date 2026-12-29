@@ -86,6 +86,11 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                 'desktop.phtml',
                 '<template x-if="showSkeleton"> <div class="megamenu-panel-skeleton animate-pulse space-y-2"',
             ],
+            'a placeholder that stays after a timeout' => [
+                '/skeleton stays|shows the skeleton instead|without being marked as failed/i',
+                'desktop.phtml',
+                '} catch (e) { this.panelErrors[itemId] = true;',
+            ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];
     }

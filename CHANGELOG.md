@@ -15,6 +15,7 @@
 - Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
 - The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current.
 - A link to a part of a page or to a filtered list, such as `/gear.html#sale` or `/gear.html?color=red`, is marked as the open page only there, and no longer on `/gear.html` itself.
+- A panel without an answer after 8 seconds shows the plain links; the grey placeholder stayed. The next opening asks for the panel again, also after a refused request.
 - The badge in the phone menu has its icon, and the default blue when no colour is set, as on the desktop.
 - Featured type *Image* without a picture no longer leaves an empty link and column.
 - The plain links, shown when a panel cannot load and for a category without a panel, use the URL and badge of a child override.

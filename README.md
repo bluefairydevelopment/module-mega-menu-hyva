@@ -159,7 +159,7 @@ after this update: the menu's styles have changed.
 On hover over a category with mega menu enabled:
 
 1. **Panel Fetch**: Fires the `megaMenuPanel` GraphQL query to load dynamic panel content.
-2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController).
+2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController), then the panel, or plain links to the subcategories.
 3. **Panel Render**: Displays the panel with its columns of child links and the featured image, CMS block or product list.
 4. **Panel Alignment**: Opens at the item's left edge and moves as far to the left as it takes to stay inside the window, also after the window is resized. A panel longer than the window scrolls.
 5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch), and only when the pointer stays on the item for 0.12 seconds, so that one crossing the bar opens nothing. A click or a key opens at once. The pointer closes only a panel it opened: one opened with a click or a key, or with the keyboard focus inside, stays until Escape, a click outside or another item.
@@ -275,7 +275,7 @@ query MegaMenuPanel($categoryId: Int!) {
 
 **Query Behavior:**
 
-- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
+- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links), and the panel is fetched again the next time it opens.
 - **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
 - **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
@@ -334,9 +334,9 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Verify Hyva theme Alpine.js is loaded (check Network tab for `alpine.js` file).
 - Try clearing the browser cache and reloading.
 
-**Skeleton shows but panel never loads**
+**Skeleton shows for 8 seconds, then plain links**
 
-- The GraphQL query took longer than 8 seconds and was abandoned (it is tried again when the panel next opens). Check server-side PHP/MySQL performance.
+- The GraphQL query took longer than 8 seconds and was abandoned. It is tried again the next time the panel opens. Check server-side PHP/MySQL performance.
 - Confirm the GraphQL endpoint is responding: use Postman or the browser Network tab to test `/graphql` directly.
 - Check `var/log/system.log` and `var/log/exception.log` for database or GraphQL resolver errors.
 - If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited, and that it accepts GET requests.
@@ -355,7 +355,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Fallback links showing instead of mega menu panel**
 
-- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error). A timed-out request shows the skeleton instead.
+- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error) or has no answer after 8 seconds. The next opening of the panel asks again.
 - Open the answer of the `/graphql` request in the Network tab. An `errors` entry is a GraphQL error; `megaMenuPanel: null` means there is no panel for this category. Neither writes to the browser console.
 - `[MegaMenu] panel fetch failed` in the browser console means a network error, or an answer that is not JSON, such as an error page of the server or a firewall.
 
