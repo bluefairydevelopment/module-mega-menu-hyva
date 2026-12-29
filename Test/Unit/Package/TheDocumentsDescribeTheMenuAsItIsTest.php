@@ -103,6 +103,11 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                 'desktop.phtml',
                 'const PANEL_RETRY_MS = 15 * 1000;',
             ],
+            'panels that open side by side' => [
+                '/toggle its panel independently/i',
+                'desktop.phtml',
+                "this.$dispatch('megamenu-item-opened');",
+            ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];
     }

@@ -169,8 +169,8 @@ HTML LONG DESCRIPTION
       </li>
       <li>
         <strong>No Stylesheet of Its Own</strong> — All styling is Tailwind CSS utility classes, built into
-        the theme's CSS (the module's <code>tailwind/module.css</code> only registers its templates with
-        the build). No extra stylesheet to download or parse.
+        the theme's CSS (the module's two files for that, <code>module.css</code> for Tailwind 4 and
+        <code>tailwind.config.js</code> for Tailwind 3, only name its templates to the build). No extra stylesheet to download or parse.
       </li>
     </ul>
 
@@ -224,7 +224,8 @@ HTML LONG DESCRIPTION
     <ul>
       <li>
         <strong>Alpine.js Component State</strong> — Panel state is scoped to the menu container.
-        Each menu item can toggle its panel independently; state persists during the page visit.
+        One panel is open at a time: opening one closes the other. Loaded panels are kept for five
+        minutes of the page visit.
       </li>
       <li>
         <strong>GraphQL Integration</strong> — The <code>megaMenuPanel</code> query is defined via

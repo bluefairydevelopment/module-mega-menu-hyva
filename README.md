@@ -15,7 +15,7 @@ menu is off (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
 
 ## Requirements
 
-- Magento 2.4.8 or 2.4.9 (`magento/framework ~103.0.8`), measured on 2.4.8-p5 and 2.4.9 (unit, static-analysis and integration suites; the browser suite on 2.4.9). The constraint also admits 2.4.8 before -p5, any later 2.4 release on framework 103.0.10 or above (2.4.10 onwards, none released yet), and Adobe Commerce on the same releases; none of these has been run. It refuses 2.4.7 and earlier and any 103.1 framework.
+- Magento 2.4.8 or 2.4.9 (`magento/framework ~103.0.8`), measured on Magento Open Source 2.4.8-p5 and 2.4.9 (unit, static-analysis and integration suites) and on Adobe Commerce 2.4.8 and 2.4.9 (integration suite). The browser suite ran on Magento Open Source 2.4.9 only. The constraint also admits 2.4.8 before -p5 and any later 2.4 release on framework 103.0.10 or above (2.4.10 onwards, none released yet); neither has been run. It refuses 2.4.7 and earlier and any 103.1 framework.
 - PHP 8.3, 8.4 or 8.5 (the unit suites are run on all three; the integration suite on 8.4 - Magento 2.4.8 - and 8.5 - 2.4.9 -, the browser suite on 8.5)
 - Hyva Theme (required), with `hyva-themes/magento2-theme-module` 1.4.0 or later: the phone menu uses its dialog for Alpine.js (`x-htmldialog`), which first shipped in 1.4.0
 - BlueFairy_MegaMenu 2.2 or later (required — released together with this module; update both)
