@@ -20,19 +20,23 @@
          * applied on exactly the Hyva pages default was, so the blocks receive the same
          * argument as before.
          *
-         * There is no ifconfig here: the decorator is always injected, and
-         * BlueFairy\MegaMenu\ViewModel\Navigation::getNavigation() returns the theme's
-         * plain tree when the extension is disabled in admin, so no enrichment loads.
+         * The templates are set only on a store view with the mega menu on. Everywhere else the
+         * blocks keep the theme's own templates and its block cache, so the shopper gets Hyvä's
+         * own menu. The argument is there either way: Hyvä's templates do not read it.
         -->
-        <referenceBlock name="topmenu_desktop"
-                        template="BlueFairy_MegaMenuHyva::html/header/menu/desktop.phtml">
+        <referenceBlock name="topmenu_desktop">
+            <action method="setTemplate" ifconfig="bluefairy_megamenu/general/enabled">
+                <argument name="template" xsi:type="string">BlueFairy_MegaMenuHyva::html/header/menu/desktop.phtml</argument>
+            </action>
             <arguments>
                 <argument name="viewModel"
                           xsi:type="object">BlueFairy\MegaMenu\ViewModel\Navigation</argument>
             </arguments>
         </referenceBlock>
-        <referenceBlock name="topmenu_mobile"
-                        template="BlueFairy_MegaMenuHyva::html/header/menu/mobile.phtml">
+        <referenceBlock name="topmenu_mobile">
+            <action method="setTemplate" ifconfig="bluefairy_megamenu/general/enabled">
+                <argument name="template" xsi:type="string">BlueFairy_MegaMenuHyva::html/header/menu/mobile.phtml</argument>
+            </action>
             <arguments>
                 <argument name="viewModel"
                           xsi:type="object">BlueFairy\MegaMenu\ViewModel\Navigation</argument>
@@ -52,12 +56,12 @@
          * Strict CSP: Hyvä caches topmenu_generic, the parent of both menu blocks, in the block
          * HTML cache. A cached render replays the CSP nonce of the request that filled the cache
          * and registers no hash, so the browser refuses both menu scripts. The parent is not
-         * block-cached here; full page cache still caches the page.
+         * block-cached while the mega menu is on; full page cache still caches the page.
         -->
         <referenceBlock name="topmenu_generic">
-            <arguments>
-                <argument name="cache_lifetime" xsi:type="null"/>
-            </arguments>
+            <action method="unsetData" ifconfig="bluefairy_megamenu/general/enabled">
+                <argument name="key" xsi:type="string">cache_lifetime</argument>
+            </action>
         </referenceBlock>
     </body>
 </page>

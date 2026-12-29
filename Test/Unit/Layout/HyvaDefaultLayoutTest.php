@@ -27,6 +27,21 @@ class HyvaDefaultLayoutTest extends TestCase
         return $xml;
     }
 
+    /** What a menu block's layout sets only while the mega menu is on: the method and its one argument. */
+    private static function whenOn(string $block, string $method): string
+    {
+        $actions = self::layout()->xpath("//referenceBlock[@name='{$block}']/action");
+        self::assertCount(1, $actions, $block . ' does not have exactly one action');
+        self::assertSame($method, (string) $actions[0]['method'], $block);
+        self::assertSame(
+            'bluefairy_megamenu/general/enabled',
+            (string) $actions[0]['ifconfig'],
+            $block . ' is changed on a store with the mega menu off too'
+        );
+
+        return trim((string) $actions[0]->argument);
+    }
+
     public function testBothHyvaMenuBlocksGetTheirTemplateAndTheNavigationViewModel(): void
     {
         foreach ([
@@ -35,7 +50,8 @@ class HyvaDefaultLayoutTest extends TestCase
         ] as $name => $template) {
             $blocks = self::layout()->xpath("//referenceBlock[@name='{$name}']");
             self::assertCount(1, $blocks, $name . ' is not referenced exactly once');
-            self::assertSame($template, (string) $blocks[0]['template'], $name . ' template');
+            self::assertSame($template, self::whenOn($name, 'setTemplate'), $name . ' template');
+            self::assertNull($blocks[0]['template'], $name . ' has our template with the mega menu off');
             $argument = $blocks[0]->xpath("arguments/argument[@name='viewModel']");
             self::assertCount(1, $argument, $name . ' gets no viewModel argument');
             self::assertSame('object', (string) $argument[0]->attributes('xsi', true)['type']);
@@ -59,14 +75,15 @@ class HyvaDefaultLayoutTest extends TestCase
     /**
      * Hyvä's topmenu_generic (parent of both menu blocks) is block-cached for an hour. A cached
      * render replays the first request's CSP nonce and adds no hash, so the browser refuses both
-     * menu scripts under strict CSP. The parent's cache_lifetime is set to null: not cached.
+     * menu scripts under strict CSP. The parent's cache_lifetime is taken away: not cached.
      */
     public function testTheMenuParentIsNotBlockCached(): void
     {
-        $argument = self::layout()->xpath(
-            "//referenceBlock[@name='topmenu_generic']/arguments/argument[@name='cache_lifetime']"
+        self::assertSame('cache_lifetime', self::whenOn('topmenu_generic', 'unsetData'));
+        self::assertSame(
+            [],
+            self::layout()->xpath("//referenceBlock[@name='topmenu_generic']/arguments"),
+            'Hyvä\'s block cache is changed with the mega menu off too'
         );
-        self::assertCount(1, $argument, 'topmenu_generic keeps Hyvä\'s block cache');
-        self::assertSame('null', (string) $argument[0]->attributes('xsi', true)['type']);
     }
 }

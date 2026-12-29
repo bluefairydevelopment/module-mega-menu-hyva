@@ -456,13 +456,16 @@ The component integrates with Magento's GraphQL endpoint to fetch panel data on-
 
 The menus support Hyvä's strict CSP mode (`Hyva/default-csp`, where the store's Content Security Policy allows
 neither `unsafe-inline` nor `unsafe-eval` scripts). Both menu templates register their inline scripts with Hyvä's CSP
-helper (`HyvaCsp::registerInlineScript()`), and no Alpine attribute holds an expression. This module turns off the
-block cache of the menus' parent block, `topmenu_generic` (`view/frontend/layout/hyva_default.xml`), because a
-cached copy would carry the nonce of an earlier request.
+helper (`HyvaCsp::registerInlineScript()`), and no Alpine attribute holds an expression. While the mega menu is on,
+this module turns off the block cache of the menus' parent block, `topmenu_generic`
+(`view/frontend/layout/hyva_default.xml`), because a cached copy would carry the nonce of an earlier request.
 
 ---
 
 ## Configuration & Admin Settings
+
+**Enable Mega Menu** under **Stores → Configuration → BlueFairy Extensions → Mega Menu** switches the mega menu on for a
+store view. With No, which is the default, shoppers see Hyvä's own menu, on desktop and phone.
 
 The mega menu is configured per category in the **Catalog → Categories** admin section. Each category has a **Mega Menu** section where you can:
 

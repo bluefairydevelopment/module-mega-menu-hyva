@@ -8,8 +8,8 @@ Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega men
 itself; this module is where the Hyvä dependency lives. It binds the core's navigation tree source
 (`BlueFairy\MegaMenu\Api\NavigationSourceInterface`) to Hyvä's own `Navigation` view model
 (`etc/di.xml` → `Model/HyvaNavigationSource.php`), injects the core `Navigation` view model into Hyvä's
-`topmenu_desktop`/`topmenu_mobile` blocks (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
-renderer off Hyvä pages.
+`topmenu_desktop`/`topmenu_mobile` blocks and gives them its templates while the mega menu is on
+(`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma renderer off Hyvä pages.
 
 ---
 
@@ -206,9 +206,9 @@ When the browser's back button restores a page from the back-forward cache (`@pa
 
 The menus support Hyvä's strict CSP mode (`Hyva/default-csp`, no `unsafe-inline` or `unsafe-eval` scripts). Both
 menu templates register their inline scripts with Hyvä's CSP helper (`HyvaCsp::registerInlineScript()`), and every
-Alpine.js attribute names a property or a method, as the Alpine CSP build requires. This module turns off the block
-cache of the menus' parent block, `topmenu_generic` (`view/frontend/layout/hyva_default.xml`), because a cached copy
-would carry the nonce of an earlier request.
+Alpine.js attribute names a property or a method, as the Alpine CSP build requires. While the mega menu is on, this
+module turns off the block cache of the menus' parent block, `topmenu_generic`
+(`view/frontend/layout/hyva_default.xml`), because a cached copy would carry the nonce of an earlier request.
 
 ### Cache Invalidation
 
@@ -226,7 +226,7 @@ Configuration is managed in the core **BlueFairy_MegaMenu** module. Navigate to:
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| Enable Mega Menu | Yes/No | No | Master switch — if disabled, mega menu enrichment is not applied. |
+| Enable Mega Menu | Yes/No | No | Master switch, per store view. With No, the storefront shows Hyvä's own menu. Flush the cache after a change. |
 | Enable Debug Logging | Yes/No | No | Writes to `var/log/debug.log` which cache tags the GraphQL companion purged after a menu item or a CMS block was saved, and what became of the Mega Menu section when a category was saved. The storefront menu and the panel queries write nothing there. In production mode Magento writes no `debug.log` until you run `bin/magento setup:config:set --enable-debug-logging=true`. |
 
 For per-category configuration and child overrides, see the core extension's own README, shipped in `bluefairy/module-mega-menu`.
@@ -391,7 +391,7 @@ This companion stores nothing in the database, and neither does the GraphQL comp
 > menu setup in them. Enabling it again afterwards brings back empty tables. If you have to disable the core module,
 > take a database backup first.
 
-To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. This companion then draws a plain category menu: category names and links to their subcategories, without labels, panels, or CMS Page and Custom Link items.
+To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. The storefront then shows Hyvä's own menu, on desktop and phone, as without this companion. A store view with a value of its own keeps it: set it there too.
 
 ### Uninstall (removes this companion, not the core module's data)
 

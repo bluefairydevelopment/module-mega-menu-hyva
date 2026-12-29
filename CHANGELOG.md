@@ -6,6 +6,7 @@
 
 - **A featured product shows the price Magento's product lists show the shopper**, with special prices and the customer group's tier price for one piece. Those were left out, a bundle and a grouped product showed $0.00, and a configurable product's price was converted twice in another currency. This comes with the core module 2.2.
 - A featured product has no price where that is below its minimum advertised price (MAP), as in Magento's product lists. This comes with the core module 2.2.
+- **With Enable Mega Menu at No, the store shows Hyvä's own menu**, on desktop and phone. It showed a menu of this extension without labels and panels, in which a category with subcategories was a button and not a link.
 - **A menu change shows on pages that are already cached.** The menu's cache tags did not reach the full page cache on Hyvä, so a saved menu item appeared only when the cache was flushed or ran out. This holds for Magento's own page cache and for Varnish.
 - A desktop panel always stands inside the window, at every width, each time it opens and after the window is resized. It was cut off in windows around 1024 px, and could change its place from one opening to the next.
 - A panel longer than the window can be scrolled to its end, under a sticky header too.

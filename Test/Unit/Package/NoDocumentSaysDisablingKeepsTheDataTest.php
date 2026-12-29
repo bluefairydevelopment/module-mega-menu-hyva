@@ -62,7 +62,7 @@ class NoDocumentSaysDisablingKeepsTheDataTest extends TestCase
             'next `setup:upgrade` that runs while the core module is disabled deletes its tables',
             'set **Enable Mega Menu** to No',
             'take a database backup first',
-            'This companion then draws a plain category menu',
+            'The storefront then shows Hyvä\'s own menu',
             ...array_map(static fn (string $table): string => '`' . $table . '`', self::CORE_TABLES),
         ] as $statement) {
             if (!str_contains($section, $statement)) {
