@@ -59,7 +59,7 @@ class TheArchiveShipsNoDevelopmentToolingTest extends TestCase
      *
      * @param list<string> $command
      */
-    private static function output(array $command): string
+    private static function commandOutput(array $command): string
     {
         $environment = array_filter(
             getenv(),
@@ -97,8 +97,8 @@ class TheArchiveShipsNoDevelopmentToolingTest extends TestCase
     {
         $archive = (string) tempnam(sys_get_temp_dir(), 'mega-menu-hyva-archive');
         try {
-            self::output(['git', 'archive', '--format=tar', '--worktree-attributes', '-o', $archive, 'HEAD']);
-            $entries = explode("\n", self::output(['tar', '-tf', $archive]));
+            self::commandOutput(['git', 'archive', '--format=tar', '--worktree-attributes', '-o', $archive, 'HEAD']);
+            $entries = explode("\n", self::commandOutput(['tar', '-tf', $archive]));
         } finally {
             unlink($archive);
         }
@@ -145,7 +145,7 @@ class TheArchiveShipsNoDevelopmentToolingTest extends TestCase
     public function testEveryOtherFileIsInTheArchive(): void
     {
         $tracked = array_values(array_filter(
-            explode("\0", self::output(['git', 'ls-tree', '-r', '-z', '--name-only', 'HEAD']))
+            explode("\0", self::commandOutput(['git', 'ls-tree', '-r', '-z', '--name-only', 'HEAD']))
         ));
         $expected = array_values(array_diff($tracked, self::neverShipped($tracked)));
 
