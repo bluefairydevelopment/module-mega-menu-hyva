@@ -233,7 +233,12 @@ test('alignPanel places only an open panel, once it is shown', () => {
     it.placePanel = (el) => seen.push(el);
     it.$nextTick = (fn) => later.push(fn);
     it.$el = 'panel-div';
+    let watched = 0;
+    it.panelFailed = () => {
+        watched += 1;
+    };
     it.alignPanel();
+    assert.equal(watched, 1, 'the plain links change the height too: Alpine has to run this again for them');
     assert.equal(later.length, 0);
     it.open = true;
     it.alignPanel();
@@ -443,7 +448,7 @@ const never = (url, { signal }) =>
 /** An answer with this panel. */
 const answered = (megaMenuPanel) => async () => ({ json: async () => ({ data: { megaMenuPanel } }) });
 
-test('a panel without an answer shows the plain links after 8 seconds, and is asked for again after 15 more', async () => {
+test('a panel without an answer shows the plain links after 8 seconds, and asks again 15 later', async () => {
     const r = started('/graphql/');
     const { it } = item(r, 7);
     let asks = 0;
