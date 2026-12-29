@@ -139,11 +139,13 @@ class ThePageShowsACategoryToItsGroupOnlyTest extends AbstractController
      * Hyvä's header is never block-cached: the page, or with Varnish the menu's fragment, is what is kept.
      *
      * @magentoCache block_html enabled
+     * @magentoCache full_page enabled
      */
     public function testAChangedPermissionDropsTheKeptMenu(): void
     {
         $this->menu->create();
         VarnishPurges::useVarnish();
+        $this->shoppers->signIn(Shoppers::GUEST);
         $this->getRequest()->setParams([
             'blocks' => '["topmenu_generic"]',
             'handles' => $this->_objectManager->get(Base64Json::class)->serialize(['default', 'hyva_default']),
