@@ -124,6 +124,33 @@ php bin/magento module:status BlueFairy_MegaMenuHyva
 
 ---
 
+## Before You Update
+
+For an update from 2.2.0 or earlier to 2.3. Take a database backup, and try the update on a copy of your store first.
+
+**Check these points:**
+
+- **Hyvä's theme module** has to be 1.4.0 or later. Update it first.
+- **Featured CMS blocks** show only on the store views they are assigned to: **Content → Blocks**, field *Store View*.
+- **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**.
+- **GET requests to `/graphql`** have to pass your firewall, proxy or CDN. The menu asked for its panels with POST before. Where GET is refused, the panels show plain links.
+- **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them.
+- **Mega menu entries saved for All Store Views** start to show on every store view without an entry of its own. The README of the core module says how to find them, and what else changes in the database.
+
+**Then update all the mega menu packages in one step:**
+
+```bash
+composer update "bluefairy/*mega-menu*"
+```
+
+The packages refuse each other's older releases. If one of them cannot be updated, for example because of the version of
+Hyvä's theme module, Composer keeps the installed versions of all of them.
+
+After that, follow the installation steps from *Run setup and compile* on. The step that rebuilds your theme's CSS is needed
+after this update: the menu's styles have changed.
+
+---
+
 ## How It Works
 
 ### Desktop Behavior

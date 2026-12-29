@@ -29,6 +29,7 @@
 
 ### Documentation
 
+- The README has a new section, *Before You Update*: what to check first, and how to update the packages together.
 - The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
 - The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
