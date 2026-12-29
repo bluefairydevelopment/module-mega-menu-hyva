@@ -259,7 +259,7 @@ function placed(itemLeft, width, align = 'start', panel = { style: {} }) {
         },
         removeAttribute: (name) => {
             delete panel[name];
-        },
+        }
     });
     it.placePanel(panel);
     const left = itemLeft + parseFloat(panel.style.left);
