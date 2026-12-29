@@ -27,6 +27,8 @@
   - `has_panel` is a field of the `megaMenu` query, not something to look for in the database.
 - The README said that `on*` attributes in a featured CMS block run. They are removed. The README and the features guide now list everything the menu removes from a block, and say that the rest stays.
 - The troubleshooting steps say where to look when a panel does not load: a GraphQL error is in the answer of the `/graphql` request. The browser console shows only network errors and answers that are not JSON.
+- "Browser Support" in the features guide says which browser our automated tests of the Hyvä menu use. It named browsers they do not run in.
+- A comment in the desktop template said that event handlers in a featured CMS block run. The menu removes them.
 - The documents use the field names of the admin, such as **Enable Mega Menu** and **Featured Content Type**.
 - The README says what orders the menu: categories follow the category tree, and *Sort Order* applies to CMS Page and Custom Link items. It described a setting that does not exist.
 - The features guide describes the loading placeholder as it is, and says that a CMS block stands above the links.

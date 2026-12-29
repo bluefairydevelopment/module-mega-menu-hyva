@@ -510,9 +510,7 @@ field.
 
 ## Browser Support
 
-The mega menu is tested and supported on:
-- **Desktop:** Chrome, Firefox, Safari, Edge (latest versions)
-- **Mobile:** iOS Safari, Android Chrome, Samsung Internet
+The mega menu is written for the current versions of Chrome, Edge, Firefox and Safari, on desktop and on phones. Our automated browser tests of the Hyvä menu run in Chromium, the engine of Chrome and Edge, at desktop and phone size. They do not run in Firefox or Safari.
 
 Alpine.js 3.x compatibility is required. Older browsers without ES6 support are not supported.
 
