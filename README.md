@@ -2,7 +2,7 @@
 
 **Free and open source (MIT).** The Hyvä theme companion for the paid `bluefairy/module-mega-menu` extension. Published on packagist.org; the core module is sold separately. The Hyvä desktop panels also want `bluefairy/module-mega-menu-graph-ql`, which is part of the paid extension.
 
-Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega menu components with desktop hover-activated panels and mobile accordion navigation, featuring GraphQL lazy-loading, skeleton loading states, and full-page cache invalidation support.
+Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega menu components with desktop hover-activated panels and a phone menu that slides from list to list, featuring GraphQL lazy-loading, skeleton loading states, and full-page cache invalidation support.
 
 **Install it on Hyvä stores only.** The core module has no Hyvä dependency and renders the mega menu on Luma by
 itself; this module is where the Hyvä dependency lives. It binds the core's navigation tree source
@@ -140,9 +140,9 @@ On hover over a category with mega menu enabled:
 
 On mobile (screens smaller than `lg` breakpoint):
 
-1. **Accordion Toggle**: Tap to open/close the submenu for a category with children.
-2. **Chevron Animation**: Chevron icon rotates to indicate open/closed state.
-3. **Featured Banner**: If the category has a featured image, it displays at the top of the submenu.
+1. **Submenus**: Tapping a category with children slides its submenu over the menu. One submenu is open at a time.
+2. **Chevrons**: A chevron points right on a category with children, and left on the button that goes back. It does not turn.
+3. **Featured Banner**: If the category has a featured image and *Show on Mobile* allows it, it displays in the submenu, under **See all <Category>**.
 4. **Keyboard Support**: Pressing Escape closes the submenu; focus management maintains accessibility.
 5. **Inert Management**: Non-active menu items become inert while a submenu is open.
 6. **Back Navigation**: A back button with chevron returns to the main menu.
@@ -162,7 +162,7 @@ The module registers two Alpine data objects:
 - **`megaMenuDesktop`**: Parent component managing panel cache, GraphQL fetches, error handling, and panel alignment.
 - **`megaMenuDesktopItem`**: Child component (per menu item) handling individual hover state, open/close toggle, and page navigation cleanup.
 - **`megaMenuMobile`**: Mobile menu component managing drawer state and submenu coordination.
-- **`megaMenuMobileSubMenu`**: Mobile submenu component handling accordion open/close and inert attribute toggling.
+- **`megaMenuMobileSubMenu`**: Mobile submenu component that opens and closes one submenu and makes the other items inert meanwhile.
 
 ### Page Navigation Cleanup
 
@@ -206,7 +206,7 @@ The Hyva companion provides two templates:
 | Template | Location | Purpose |
 |----------|----------|---------|
 | `desktop.phtml` | `view/frontend/templates/html/header/menu/` | Desktop mega menu with hover-activated panels |
-| `mobile.phtml` | `view/frontend/templates/html/header/menu/` | Mobile accordion menu with featured banner support |
+| `mobile.phtml` | `view/frontend/templates/html/header/menu/` | Phone menu with sliding submenus and the featured banner |
 
 Both templates use the core `Navigation` ViewModel (scoped only to the menu block, injected by this module's `hyva_default.xml`) to enrich navigation data with mega menu configuration.
 
@@ -306,7 +306,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Confirm the category is configured with mega menu enabled: **Catalog → Categories → [category] → Mega Menu → Is Enabled = Yes**.
 - Hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R) and check the Network tab to see if the `/graphql` request is being sent and what status it returns.
 
-**Mobile accordion not expanding**
+**A submenu of the phone menu does not open**
 
 - Confirm you are on a mobile screen (< `lg` breakpoint, typically < 1024px width).
 - Check the browser console for JavaScript errors — the Alpine.js component may have failed to initialize.

@@ -6,11 +6,11 @@ BlueFairy Mega Menu Hyva — Marketing Content
 ------------------
 
 BlueFairy Mega Menu Hyva transforms standard Hyva category navigation into a rich desktop mega menu
-with hover-activated panels and a mobile-friendly accordion — fetching panel content on-demand via
+with hover-activated panels and a phone menu that slides from list to list — fetching panel content on-demand via
 GraphQL with zero page reload, skeleton loading states, and automatic fallback to plain links if
-the query fails. Desktop panels offer columns of child links (2 to 4 from the category form, 1 to 6
-from the Menu Items form) and a featured image, CMS block or hand-picked products; mobile switches to a collapsible accordion with Escape key support and rotating
-chevron indicators. Built entirely with Alpine.js and Tailwind CSS — no jQuery, no RequireJS — it ships
+the query fails. Desktop panels offer columns of child links (1 to 6) and a
+featured image, CMS block or hand-picked products; on a phone, tapping a category slides its subcategories over
+the menu, with a button to go back and Escape key support. Built entirely with Alpine.js and Tailwind CSS — no jQuery, no RequireJS — it ships
 with unit and integration suites run on Magento 2.4.9 and 2.4.8 and a Playwright suite run in Chromium,
 Firefox and WebKit, switchable debug logging, and per-store-view configuration.
 
@@ -24,7 +24,7 @@ HTML LONG DESCRIPTION
       Your Magento 2 storefront's category menu is one of the most critical conversion surfaces.
       BlueFairy Mega Menu Hyva elevates the Hyva theme's navigation with a modern, high-performance
       mega menu that engages customers on desktop and adapts elegantly on mobile. Using hover
-      activation, GraphQL lazy-loading, and a responsive accordion, it keeps page load times fast
+      activation, GraphQL lazy-loading, and a sliding phone menu, it keeps page load times fast
       while delivering rich, contextual content — all without a single jQuery library or full-page
       reload.
     </p>
@@ -58,7 +58,7 @@ HTML LONG DESCRIPTION
       </li>
       <li>
         <strong>Desktop-Only Behavior</strong> — Below Tailwind's <code>lg</code> breakpoint (1024 px) the
-        desktop panels are not shown; the accordion takes over.
+        desktop panels are not shown; the phone menu takes over.
       </li>
     </ul>
 
@@ -68,8 +68,8 @@ HTML LONG DESCRIPTION
     </p>
     <ul>
       <li>
-        <strong>Child Links</strong> — Organized into columns (2, 3 or 4 from the category form; 1 to 6
-        from the Menu Items form); each child links to its category.
+        <strong>Child Links</strong> — Organized into columns (1 to 6), which stand one under the other;
+        each child links to its category.
       </li>
       <li>
         <strong>Featured Image</strong> — A picture in its own column beside the links: the image you
@@ -90,21 +90,21 @@ HTML LONG DESCRIPTION
       would overflow the viewport.
     </p>
 
-    <h2>Mobile — Accordion Navigation</h2>
+    <h2>Mobile — Sliding Phone Menu</h2>
     <p>
-      On mobile and tablet, the mega menu adapts to a touch-friendly accordion.
+      On mobile and tablet, the mega menu becomes a touch-friendly menu in a drawer.
     </p>
     <ul>
       <li>
-        <strong>Tap to Expand</strong> — Tap any category header to open its panel; tap again to
-        close.
+        <strong>Tap to Open</strong> — Tap a category to slide its subcategories over the menu; a button
+        at the top goes back.
       </li>
       <li>
-        <strong>Rotating Chevron</strong> — A smooth CSS rotation indicator shows expanded/collapsed
-        state at a glance.
+        <strong>Clear Chevrons</strong> — A chevron marks every category that has subcategories, and the
+        button that goes back.
       </li>
       <li>
-        <strong>Escape Key Support</strong> — Press Escape to close all open panels instantly.
+        <strong>Escape Key Support</strong> — Press Escape to go back from the subcategories to the menu.
         Improves keyboard navigation and accessibility.
       </li>
       <li>
@@ -113,7 +113,7 @@ HTML LONG DESCRIPTION
       </li>
       <li>
         <strong>Featured Banner</strong> — A category's featured image shows as a banner in its
-        accordion section (Show Banner on Mobile, per store and per category). CMS blocks and
+        list of subcategories (Show Banner on Mobile, per store and per category). CMS blocks and
         featured products are desktop-panel content.
       </li>
     </ul>
@@ -179,7 +179,7 @@ HTML LONG DESCRIPTION
       Navigation must work for all users, regardless of input method.
     </p>
     <ul>
-      <li><strong>Escape Closes Panels</strong> — Press Escape to close the active mega menu panel (desktop) or all open accordion items (mobile).</li>
+      <li><strong>Escape Closes Panels</strong> — Press Escape to close the active mega menu panel (desktop) or the open list of subcategories (mobile).</li>
       <li><strong>Tab Navigation</strong> — All menu links are reachable via keyboard Tab navigation.</li>
       <li><strong>Focus Visible</strong> — Focused menu items receive visual focus indicators for screen reader and keyboard-only users.</li>
       <li><strong>One Button per Category</strong> — A category with a panel is a single button, named by the
@@ -215,7 +215,7 @@ HTML LONG DESCRIPTION
       <li>
         <strong>Playwright Tests</strong> — the Hyva storefront on throwaway Magento 2.4.9 and 2.4.8
         stores: desktop panels (hover, chevron, featured image / CMS block / products, labels), keyboard
-        (Tab, Escape), the mobile accordion and banner, and the client-side URL / colour / CMS rules, in
+        (Tab, Escape), the phone menu and banner, and the client-side URL / colour / CMS rules, in
         Chromium, Firefox and WebKit, including the CMS Page and Custom Link menu items on desktop and
         phone.
       </li>
@@ -276,7 +276,7 @@ HTML LONG DESCRIPTION
     <ul>
       <li>Enable Mega Menu</li>
       <li>Label badge text, hex colour, font size and border radius</li>
-      <li>Column Count (2, 3 or 4)</li>
+      <li>Column Count (1 to 6)</li>
       <li>Featured Content Type: None, Image, CMS Block or Products</li>
       <li>Featured Image (an upload), Featured CMS Block (a searchable list), Featured Product IDs
         (comma-separated)</li>
@@ -284,7 +284,7 @@ HTML LONG DESCRIPTION
     </ul>
     <p>
       Content → Mega Menu → Menu Items edits the same rows and adds the Label Icon (star, flame, new,
-      sale or hot), 1 to 6 columns, a searchable multi-select of products, an optional image address to
+      sale or hot), a searchable multi-select of products, an optional image address to
       use instead of the upload, and CMS Page and Custom Link menu items - top-level links after the
       categories, on the desktop bar and in the phone menu.
     </p>

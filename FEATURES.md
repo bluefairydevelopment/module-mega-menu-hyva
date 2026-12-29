@@ -21,12 +21,12 @@ Visual walkthrough of all Hyva frontend features and mega menu behavior.
    - 3.1 [Skeleton Loading State](#31-skeleton-loading-state)
    - 3.2 [GraphQL Lazy-Loading](#32-graphql-lazy-loading)
    - 3.3 [Per-Item Cache](#33-per-item-cache)
-4. [Mobile Navigation — Accordion](#4-mobile-navigation--accordion)
-   - 4.1 [Accordion at Rest](#41-accordion-at-rest)
-   - 4.2 [Expanding Items](#42-expanding-items)
-   - 4.3 [Chevron Icon Rotation](#43-chevron-icon-rotation)
-   - 4.4 [Mobile Featured Image](#44-mobile-featured-image)
-   - 4.5 [Mobile Subcategory Stack](#45-mobile-subcategory-stack)
+4. [Phone Menu](#4-phone-menu)
+   - 4.1 [Menu at Rest](#41-menu-at-rest)
+   - 4.2 [Opening an Item](#42-opening-an-item)
+   - 4.3 [Chevrons](#43-chevrons)
+   - 4.4 [Featured Image on the Phone](#44-featured-image-on-the-phone)
+   - 4.5 [Subcategory Stack](#45-subcategory-stack)
 5. [Keyboard Navigation & Accessibility](#5-keyboard-navigation--accessibility)
    - 5.1 [Escape Key Closes Panel](#51-escape-key-closes-panel)
    - 5.2 [Focus Management](#52-focus-management)
@@ -109,20 +109,21 @@ query; the settings are the core module's (see `MegaMenu/FEATURES.md`, section 2
 ![The links of a panel: See all Gear, then the subcategories, one with its own label](docs/images/desktop-panel-category-columns.png)
 
 **Columns:**
-- The column count is the category's menu row's: 2, 3 or 4 from the category form (default 4), 1 to 6 from the
+- The column count is the category's menu row's: 1 to 6, from the category form (default 4) or the
   Menu Items form; a row with none uses the store's *Default Column Count* (default 4).
 - Each column takes the next (children ÷ column count, rounded up) children in category order, so a panel can
   show fewer columns than the count; an empty column is left out.
 - A child with a child override shows its label badge beside its name, and links to the override's URL when that
   URL passes the shared rule (otherwise to its category, as on the phone menu).
-- All columns sit on one row; the panel is at least 40rem wide and moves to the right-hand edge when it would
+- The columns stand one under the other in one track, 10 to 16rem wide; a featured image or products get the rest of
+  the panel's width. The panel is at least 40rem wide and moves to the right-hand edge when it would
   overflow the viewport.
 
 ---
 
 ### 2.2 Featured Image
 
-An *Image* panel shows a picture in a fixed 200 px column beside the links.
+An *Image* panel shows a picture beside the links, as wide as the rest of the panel.
 
 ![Desktop panel with the featured image beside the links](docs/images/desktop-panel-featured-image.png)
 
@@ -154,10 +155,9 @@ A *CMS Block* panel renders an active CMS block across the panel's width.
 
 ### 2.4 Featured Products
 
-A *Products* panel lists the row's featured products in a fixed 200 px column beside the links - a static list,
-not a carousel.
+A *Products* panel lists the row's featured products beside the links, two in a row - a static list, not a carousel.
 
-![Desktop panel with featured products](docs/images/desktop-panel-featured-products.png)
+![Desktop panel with featured products. The shop shows the price under each name; the prices are left out of this picture](docs/images/desktop-panel-featured-products.png)
 
 **Product behaviour:**
 - The products are the row's featured product IDs, in that order (*Featured Product IDs* on the category form,
@@ -224,35 +224,38 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 **GraphQL Query:**
 
 ```graphql
-query GetMegaMenuPanel($categoryId: Int!) {
-  category(id: $categoryId) {
-    id
-    name
-    children_count
-    children {
-      id
-      name
-      url_key
-      children {
+query MegaMenuPanel($categoryId: Int!) {
+  megaMenuPanel(category_id: $categoryId) {
+    category_id
+    column_count
+    columns {
+      items {
         id
         name
-        url_key
+        url
+        level
+        sort_order
+        is_enabled
+        label { text color icon }
+        has_panel
+        children {
+          id
+          name
+          url
+          level
+          sort_order
+          is_enabled
+          label { text color icon }
+          has_panel
+        }
       }
     }
-    mega_menu_panel {
-      featured_type
-      featured_image_path
-      featured_image_url
-      cms_block_id
-      columns_count
-      label_badge_text
-      label_badge_color
-      products {
-        id
-        name
-        price
-        image_url
-      }
+    featured {
+      type
+      image_url
+      image_link
+      cms_block_content
+      products { id name url image price }
     }
   }
 }
@@ -274,86 +277,79 @@ Once loaded, a category's mega menu panel is cached in the Alpine.js component s
 
 ---
 
-## 4. Mobile Navigation — Accordion
+## 4. Phone Menu
 
-On mobile screens, the mega menu is transformed into a collapsible accordion navigation. Categories are collapsed by default and expand on tap.
+Below 1024 px a menu button in the header opens the phone menu, a drawer that slides in from the side. It lists the
+top-level items. Tapping an item with subcategories slides its list over the menu; a button at the top goes back.
 
-### 4.1 Accordion at Rest
+### 4.1 Menu at Rest
 
-The mobile navigation displays all top-level categories in a collapsed accordion state.
+The drawer opens with all top-level items, one under the other.
 
 ![The phone menu, opened, with its top-level items](docs/images/mobile-accordion-rest.png)
 
-**Accordion structure:**
-- Each top-level category is an accordion item
-- Categories are listed vertically in a scrollable drawer
-- By default, all accordion items are collapsed (closed)
-- Each item shows the category name and a chevron icon (if the category has children)
-- No mega menu panel is visible at rest
+**Structure:**
+- An item with subcategories is a button: its name, its label badge and a chevron that points right
+- An item without subcategories, a CMS Page item and a Custom Link item are plain links
+- The list scrolls when it is longer than the screen
+- The button at the top right, or Escape, closes it
 
 ---
 
-### 4.2 Expanding Items
+### 4.2 Opening an Item
 
-When the user taps a category name, the accordion item expands to reveal the category's child items.
+Tapping an item with subcategories opens its list, which covers the top-level items.
 
 ![The phone menu showing the subcategories of one item](docs/images/mobile-accordion-expanded.png)
 
-**Expansion behaviour:**
-- The accordion item expands smoothly (animated height transition)
-- Child categories are revealed in a bulleted or indented list format
-- Child items are clickable links that navigate to the category page
-- The category name itself is also clickable and navigates to the category page
-- Multiple accordion items can be expanded simultaneously (or optionally, only one at a time depending on configuration)
-
-| Property | Values | Default | Effect |
-|----------|--------|---------|--------|
-| Multiple Open | Yes / No | Yes | Allow multiple accordion items to be open at the same time, or close others when one is opened. |
+**Behaviour:**
+- The list slides in from the right and fades in; with reduced motion set on the device it appears at once
+- The first row, with the item's name and a chevron that points left, goes back to the top-level items
+- The second row, **See all <category>**, links to the category page
+- The featured image (section 4.4) and the subcategories follow
+- One list is open at a time: go back before opening another
 
 ---
 
-### 4.3 Chevron Icon Rotation
+### 4.3 Chevrons
 
-Each accordion item with children displays a chevron icon that rotates to indicate open/closed state.
+A chevron shows which rows lead to another list.
 
 ![An item of the phone menu with its label and its chevron](docs/images/mobile-chevron-rotation.png)
 
 **Chevron behaviour:**
-- The chevron icon rotates **0° (pointing right)** when the accordion item is collapsed
-- The chevron icon rotates **90° (pointing down)** when the accordion item is expanded
-- The rotation is animated (0.3s ease transition)
-- The chevron is only visible if the category has children (`has_children = true`)
-- Categories with no children do not display a chevron (they are simple links)
+- It points right on an item with subcategories, and left on the row that goes back
+- It does not turn: the open list covers the row that was tapped
+- An item without subcategories has none
 
 ---
 
-### 4.4 Mobile Featured Image
+### 4.4 Featured Image on the Phone
 
-When configured, a featured image can also display in the mobile accordion panel. The image is rendered above the list of child categories.
+An item's featured image can show in its list as a banner, above the subcategories.
 
 ![The phone menu showing the featured image above the subcategories](docs/images/mobile-featured-image.png)
 
-**Mobile image behaviour:**
-- The featured image is rendered as a linked image at the top of the expanded accordion item
-- Image is responsive and scales to fit the viewport width (with padding)
-- The featured image is shown from the same address as on desktop (the URL, else the upload) and links to the
-  same place (*Custom URL*, else the category)
-- If no featured image is configured, the panel skips directly to the child category list
+**Image behaviour:**
+- It shows when *Featured Content Type* is Image, an image is set, and *Show on Mobile* allows it
+- It is as wide as the list, with a margin at both sides
+- It is shown from the same address as on desktop (the URL, else the upload) and links to the same place
+  (*Custom URL*, else the category)
+- CMS blocks and featured products are for the desktop panel and do not show on the phone
 
 ---
 
-### 4.5 Mobile Subcategory Stack
+### 4.5 Subcategory Stack
 
-Child categories are rendered in a vertical stack below the featured content (if any).
+The subcategories are one under the other, below **See all <category>** and the image.
 
 ![The subcategories of an item, one under the other](docs/images/mobile-subcategory-stack.png)
 
 **Stack layout:**
-- Subcategories are indented or styled to show hierarchy
-- Each subcategory is a clickable link that navigates to that category page
-- If a subcategory also has children (nested categories), a chevron icon is shown next to it
-- Tapping a subcategory link navigates immediately (or optionally, can expand a nested accordion for deeper browsing)
-- The stack scrolls vertically if there are many subcategories
+- Each subcategory is a link to its category page, or to the URL of its child override
+- A subcategory with a child override shows that override's label badge beside its name
+- The list has one level: subcategories of a subcategory are on its category page
+- The list scrolls when it is longer than the screen
 
 ---
 
@@ -489,71 +485,17 @@ All settings are scoped to the category level and can differ per category.
 ### Cache Not Persisting
 - The panel cache lives in the page. Refreshing or loading another page clears it, and an entry older than 5 minutes is fetched again.
 
-### Mobile Accordion Not Expanding
-- Verify `has_children = true` is set for the category in the database
-- Check that child categories are properly assigned and enabled
-- Ensure mobile viewport is active (test with browser dev tools mobile emulation)
+### Phone Menu Item Does Not Open
+- An item opens only when it has subcategories that are active and included in the menu; without them it is a plain link
+- The phone menu shows below 1024 px; in a wider window the desktop menu takes its place
 
 ---
 
 ## GraphQL Query Reference
 
-For API consumers, the mega menu panel data is accessed via the `megaMenuPanel` field on the `category` query:
-
-```graphql
-query GetMenuPanel($categoryId: Int!) {
-  category(id: $categoryId) {
-    id
-    name
-    url_key
-    children_count
-    children(pageSize: 50) {
-      items {
-        id
-        name
-        url_key
-        has_children: children_count
-      }
-    }
-    mega_menu_panel {
-      featured_type
-      featured_image {
-        path
-        url
-      }
-      cms_block {
-        id
-        title
-        content
-      }
-      featured_products {
-        items {
-          id
-          sku
-          name
-          price_range {
-            minimum_price {
-              regular_price {
-                value
-                currency
-              }
-            }
-          }
-          image {
-            url
-          }
-        }
-      }
-      columns_count
-      label_badge {
-        text
-        color
-        icon
-      }
-    }
-  }
-}
-```
+The panel's data is the answer of the `megaMenuPanel` query of BlueFairy_MegaMenuGraphQl, which takes the id of a
+category. Section 3.2 shows the query the menu sends; the `FEATURES.md` of BlueFairy_MegaMenuGraphQl describes every
+field.
 
 ---
 
@@ -582,11 +524,11 @@ All screenshots referenced in this document, with the browser route and viewport
 | `docs/images/desktop-panel-category-columns.png` | The links of a desktop panel, one with its own label | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category that has child categories |
 | `docs/images/desktop-panel-featured-image.png` | Desktop panel with featured image | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Image** and a configured image |
 | `docs/images/desktop-panel-featured-cms-block.png` | Desktop panel with featured CMS block | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = CMS Block** and a configured block |
-| `docs/images/desktop-panel-featured-products.png` | Desktop panel with featured products | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Products** and featured products selected |
+| `docs/images/desktop-panel-featured-products.png` | Desktop panel with featured products (the shop shows their prices, which are left out of this picture) | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Products** and featured products selected |
 | `docs/images/desktop-label-badge.png` | Desktop label badge on menu item | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, capture the nav bar with a category that has **Label Text** set |
 | `docs/images/desktop-skeleton-loading.png` | Desktop skeleton loading state | A Hyvä storefront's home page (`https://<your-store>/`) — throttle network to Slow 3G in DevTools, hover a mega menu category to catch the skeleton before content loads |
-| `docs/images/mobile-accordion-rest.png` | The phone menu with its top-level items | A Hyvä storefront's home page (`https://<your-store>/`) — mobile viewport (≤768 px), open the mobile menu, capture before tapping any item |
+| `docs/images/mobile-accordion-rest.png` | The phone menu with its top-level items | A Hyvä storefront's home page (`https://<your-store>/`) — mobile viewport (below 1024 px), open the mobile menu, capture before tapping any item |
 | `docs/images/mobile-accordion-expanded.png` | The phone menu showing the subcategories of one item | Same mobile route — tap a category with children |
 | `docs/images/mobile-chevron-rotation.png` | An item of the phone menu with its label and its chevron | Same mobile route — a category with children, before it is tapped |
-| `docs/images/mobile-featured-image.png` | The phone menu showing the featured image above the subcategories | Same mobile route — tap a category configured with **Featured Type = Image** to reveal the image inside the expanded item |
+| `docs/images/mobile-featured-image.png` | The phone menu showing the featured image above the subcategories | Same mobile route — tap a category configured with **Featured Type = Image** to see the image above its subcategories |
 | `docs/images/mobile-subcategory-stack.png` | The subcategories of an item, one under the other | Same mobile route — tap any category that has child categories to show the vertical subcategory list |
