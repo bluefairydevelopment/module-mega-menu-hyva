@@ -26,35 +26,91 @@ identities.
 
 ## Installation
 
-### 1. Install the core and Hyva companion modules
+### 1. Add the Private Packagist repository for the paid packages
+
+This companion is free and open source, published on public Packagist. It needs no repository
+configuration and no credentials of its own.
+
+The core module it extends, `bluefairy/module-mega-menu`, and the GraphQL companion are paid packages
+distributed through Private Packagist. They are not on public Packagist, so `composer require` cannot
+find them until the repository and your credentials are configured. If the core module is already
+installed, this is done: go on with step 2. Otherwise run this first, in your Magento project root:
 
 ```bash
-# Core module (required first)
-composer require bluefairy/module-mega-menu
-
-# Hyva companion
-composer require bluefairy/module-mega-menu-hyva
-
-# GraphQL companion (strongly recommended for dynamic panel loading)
-composer require bluefairy/module-mega-menu-graph-ql
+composer config repositories.bluefairy composer \
+    https://bluefairy.repo.packagist.com/<your-repository-slug>/
+composer config --auth http-basic.bluefairy.repo.packagist.com \
+    <your-username> <your-password>
 ```
 
-### 2. Enable the modules
+`composer config --auth` writes `auth.json` in the project root. If you prefer to create it by
+hand, it takes this shape:
+
+```json
+{
+    "http-basic": {
+        "bluefairy.repo.packagist.com": {
+            "username": "<your-username>",
+            "password": "<your-password>"
+        }
+    }
+}
+```
+
+The credentials email sent with your purchase gives your repository address, which ends in your
+slug, and your username. Your password is your licence token: the email either contains it or links
+to the page where you can copy it.
+
+### 2. Require the packages
+
+```bash
+# Core module (paid, from Private Packagist)
+composer require bluefairy/module-mega-menu
+
+# GraphQL companion (paid, from Private Packagist; strongly recommended for dynamic panel loading)
+composer require bluefairy/module-mega-menu-graph-ql
+
+# This Hyva companion (free, from public Packagist)
+composer require bluefairy/module-mega-menu-hyva
+```
+
+### 3. Enable the modules
 
 ```bash
 php bin/magento module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
 ```
 
-### 3. Run setup and compile
+### 4. Run setup and compile
 
 ```bash
 php bin/magento setup:upgrade
 php -d memory_limit=2G bin/magento setup:di:compile
+```
+
+### 5. Rebuild your theme's CSS
+
+Hyvä compiles one stylesheet per theme, from the classes it finds in the registered modules. Until
+yours is rebuilt, the menu has only the classes your theme already uses. Run your theme's build
+command, for example `npm run build`, in the theme's `web/tailwind` directory:
+
+```bash
+php bin/magento hyva:config:generate
+cd app/design/frontend/<Vendor>/<theme>/web/tailwind
+npm run build
+```
+
+### 6. Deploy static content and flush the cache
+
+Deploy after the stylesheet has been rebuilt, never before: in production mode the store serves the
+deployed copy. Back in the Magento project root:
+
+```bash
+# Production mode only
 php bin/magento setup:static-content:deploy
 php bin/magento cache:flush
 ```
 
-### 4. Verify installation
+### 7. Verify installation
 
 ```bash
 php bin/magento module:status BlueFairy_MegaMenuHyva

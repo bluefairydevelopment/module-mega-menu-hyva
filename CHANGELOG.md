@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Documentation
+
+- The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
+- The installation steps now rebuild the theme stylesheet before static content is deployed.
+
 ### Tests
 
 - **Six checks that left with this package are back, in this repository.** When this package was a
