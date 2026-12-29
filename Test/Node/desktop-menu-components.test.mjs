@@ -19,6 +19,24 @@ const browser = {
     clientWidth: 1280
 };
 
+// The page's clock and screen: a timer or a frame comes when the test says so.
+const timers = new Map();
+const frames = [];
+let lastTimer = 0;
+
+function wait(ms) {
+    for (const [id, timer] of [...timers]) {
+        if (timer.ms <= ms) {
+            timers.delete(id);
+            timer.run();
+        }
+    }
+}
+
+function nextFrame() {
+    frames.splice(0).forEach((run) => run());
+}
+
 function loadComponents() {
     const match = html.match(/\n<script>\n([\s\S]*?)\n<\/script>\n<\?php \$hyvaCsp->registerInlineScript\(\) \?>/);
     assert.ok(match, 'the inline script was not found');
@@ -51,8 +69,13 @@ function loadComponents() {
         fetch: (...args) => browser.fetch(...args),
         AbortController,
         URL,
-        setTimeout,
-        clearTimeout,
+        setTimeout: (run, ms) => {
+            lastTimer += 1;
+            timers.set(lastTimer, { run, ms });
+            return lastTimer;
+        },
+        clearTimeout: (id) => timers.delete(id),
+        requestAnimationFrame: (run) => frames.push(run),
         console
     };
     vm.runInNewContext(match[1], sandbox);
@@ -82,6 +105,12 @@ function item(root, panelItemId) {
 
 const components = loadComponents();
 
+/** The pointer reaches an item and stays there. */
+function hover(it) {
+    it.hoverOpen();
+    wait(150);
+}
+
 const asked = (dispatched) => dispatched.filter(([name]) => name === 'megamenu-open-panel');
 
 function root() {
@@ -109,17 +138,51 @@ test('the item reads its panel id from data-panel-item-id', () => {
 test('hover opens the panel and asks the root for its content', () => {
     const r = root();
     const { it, dispatched } = item(r, 7);
-    it.hoverOpen();
+    hover(it);
     assert.equal(it.open, true);
     assert.equal(it.hoverOpened, true);
     assert.deepEqual(asked(dispatched), [['megamenu-open-panel', { itemId: 7 }]]);
     assert.deepEqual(r.fetched, [7]);
 });
 
+test('a pointer that only passes over an item opens nothing and asks for nothing', () => {
+    const r = root();
+    const { it, dispatched } = item(r, 7);
+    it.hoverOpen();
+    wait(99);
+    assert.equal(it.open, false, 'opened by a pointer on its way to somewhere else');
+    it.canHoverClose();
+    wait(1000);
+    assert.equal(it.open, false);
+    assert.deepEqual(dispatched, []);
+    assert.deepEqual(r.fetched, []);
+});
+
+test('a click or a key opens at once, also while the pointer has just arrived', () => {
+    const r = root();
+    const { it } = item(r, 7);
+    it.hoverOpen();
+    it.toggle();
+    assert.equal(it.open, true);
+    assert.deepEqual(r.fetched, [7]);
+    wait(1000);
+    assert.equal(it.hoverOpened, false, 'the pointer took over a panel that was clicked open');
+    it.canHoverClose();
+    assert.equal(it.open, true);
+});
+
+test('an item the pointer has just reached stays closed when another one opens', () => {
+    const { it } = item(root(), 7);
+    it.hoverOpen();
+    it.eventListeners['@megamenu-item-opened.window'].call(it, { target: 'button' });
+    wait(1000);
+    assert.equal(it.open, false);
+});
+
 test('an item without a panel asks for nothing', () => {
     const r = root();
     const { it, dispatched } = item(r, 0);
-    it.hoverOpen();
+    hover(it);
     it.toggle();
     assert.equal(it.open, true);
     assert.deepEqual(asked(dispatched), []);
@@ -137,7 +200,7 @@ test('toggle opens and asks for the panel; a click after hover keeps it open', (
     assert.equal(it.open, false);
 
     const hovered = item(root(), 3).it;
-    hovered.hoverOpen();
+    hover(hovered);
     hovered.toggle();
     assert.equal(hovered.open, true);
 });
@@ -204,22 +267,42 @@ test('a panel opened again stands where it stood, and a long one ends above the 
     assert.equal(panel.style.maxHeight, '584px');
 });
 
-test('resizing, scrolling and a picture that arrives place the open panel again, and only that', () => {
+test('resizing and a picture that arrives place the open panel again, and only that', () => {
     const { it } = item(root(), 5);
     const seen = [];
     it.placePanel = (el) => seen.push(el);
     it.$root.querySelector = () => 'panel-div';
-    const events = ['@resize.window', '@scroll.window.passive', '@load.capture'];
+    const events = ['@resize.window', '@load.capture'];
     events.forEach((name) => it.eventListeners[name].call(it));
     assert.deepEqual(seen, []);
     it.open = true;
     events.forEach((name) => it.eventListeners[name].call(it));
-    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
+});
+
+test('scrolling places the open panel once for each picture the screen draws', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const scroll = () => it.eventListeners['@scroll.window.passive'].call(it);
+    scroll();
+    assert.equal(frames.length, 0, 'a closed panel needs no frame');
+    it.open = true;
+    scroll();
+    scroll();
+    scroll();
+    assert.deepEqual(seen, [], 'measured more often than the screen draws');
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div']);
+    scroll();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
 });
 
 test('the pointer closes only a panel it opened, and none that holds the keyboard focus', () => {
     const hovered = item(root(), 5).it;
-    hovered.hoverOpen();
+    hover(hovered);
     hovered.canHoverClose();
     assert.equal(hovered.open, false);
 
@@ -229,7 +312,7 @@ test('the pointer closes only a panel it opened, and none that holds the keyboar
     assert.equal(clicked.open, true);
 
     const tabbed = item(root(), 5).it;
-    tabbed.hoverOpen();
+    hover(tabbed);
     tabbed.$root.querySelector = (selector) => (selector.includes(':focus-visible') ? {} : null);
     tabbed.canHoverClose();
     assert.equal(tabbed.open, true);
@@ -238,7 +321,7 @@ test('the pointer closes only a panel it opened, and none that holds the keyboar
 test('hovering changes nothing while another panel holds the keyboard focus', () => {
     const { it, dispatched } = item(root(), 5);
     it.$root.parentElement.querySelector = () => ({});
-    it.hoverOpen();
+    hover(it);
     assert.equal(it.open, false);
     assert.deepEqual(dispatched, []);
 });
@@ -274,12 +357,12 @@ test('Escape closes a hovered panel with the focus elsewhere, and leaves the foc
     };
     it.escape(event);
     assert.equal(stopped, 0, 'an Escape with nothing open must reach the page');
-    it.hoverOpen();
+    hover(it);
     it.escape(event);
     assert.equal(it.open, false);
     assert.equal(stopped, 1);
     assert.equal(focused, 0);
-    it.hoverOpen();
+    hover(it);
     it.$el.contains = () => true;
     it.escape(event);
     assert.equal(focused, 1);
@@ -313,7 +396,9 @@ test('a panel is asked for with GET, the Store header and no copy in the browser
     const address = new URL(url, 'https://shop.example');
     assert.equal(options.method ?? 'GET', 'GET');
     assert.equal(options.body, undefined);
-    assert.equal(options.headers.Store, 'en');
+    // Nothing about the shopper: the store decides from the session which answers a cache may keep.
+    assert.deepEqual(Object.entries(options.headers), [['Store', 'en']]);
+    assert.deepEqual([...address.searchParams.keys()].sort(), ['query', 'variables']);
     assert.equal(options.cache, 'no-store');
     assert.equal(address.pathname, '/shop/graphql');
     assert.equal(address.searchParams.get('variables'), '{"categoryId":7}');
