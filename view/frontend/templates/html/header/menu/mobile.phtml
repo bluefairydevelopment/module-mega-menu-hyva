@@ -27,8 +27,8 @@ $menuSettings = $viewModels->require(MenuSettings::class);
 // With the mega menu off the shopper gets Hyvä's own menu, or the theme's copy of it. This stands first, so that
 // nothing of the mega menu is read for it.
 if (!$menuSettings->isEnabled()): ?>
-<?= /* @noEscape */ $block->fetchView($block->getTemplateFile('Magento_Theme::html/header/menu/mobile.phtml')) ?>
-<?php
+    <?= /* @noEscape */ $block->fetchView($block->getTemplateFile('Magento_Theme::html/header/menu/mobile.phtml')) ?>
+    <?php
     return;
 endif;
 
