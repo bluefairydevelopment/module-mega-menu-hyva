@@ -144,7 +144,7 @@ class TheArchiveShipsNoDevelopmentToolingTest extends TestCase
     /** The record of who looked at the pictures is ours: it is in the repository, and no store gets it. */
     public function testTheReviewRecordOfThePicturesStaysHere(): void
     {
-        $tracked = explode("\0", self::output(['git', 'ls-tree', '-r', '-z', '--name-only', 'HEAD']));
+        $tracked = explode("\0", self::commandOutput(['git', 'ls-tree', '-r', '-z', '--name-only', 'HEAD']));
 
         self::assertContains('docs/images/REVIEWED.md', $tracked);
         self::assertNotContains('docs/images/REVIEWED.md', self::archivedFiles());
