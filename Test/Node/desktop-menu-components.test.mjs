@@ -272,6 +272,18 @@ test('a panel opened again stands where it stood, and a long one ends above the 
     assert.equal(panel.style.maxHeight, '584px');
 });
 
+test('only a panel longer than its limit keeps the wheel to itself', () => {
+    const panel = { style: {}, scrollHeight: 900, clientHeight: 584 };
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.style.overscrollBehavior, 'contain');
+    panel.scrollHeight = 584;
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.style.overscrollBehavior, '');
+    const classes = html.match(/class="[^"]*overflow-y-auto[^"]*"/g);
+    assert.equal(classes.length, 2, 'control: the panel and the plain drop-down');
+    assert.doesNotMatch(classes.join(' '), /overscroll/, 'a class holds the wheel over a short panel too');
+});
+
 test('resizing and a picture that arrives place the open panel again, and only that', () => {
     const { it } = item(root(), 5);
     const seen = [];
