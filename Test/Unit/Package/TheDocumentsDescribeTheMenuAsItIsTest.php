@@ -1,0 +1,301 @@
+<?php
+
+/**
+ * Copyright © 2026 Blue Fairy Development. All rights reserved.
+ */
+
+declare(strict_types=1);
+
+namespace BlueFairy\MegaMenuHyva\Test\Unit\Package;
+
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * What the documents say about the menu, held against the two templates that draw it. The phone menu has one list of
+ * subcategories open at a time, which slides over the menu; nothing opens in place and no chevron turns.
+ */
+#[CoversNothing]
+class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
+{
+    private const DOCUMENTS = ['README.md', 'FEATURES.md', 'docs/MARKETING.txt'];
+
+    private const TEMPLATES = 'view/frontend/templates/html/header/menu/';
+
+    /** A file of the package, on one line. */
+    private function read(string $file): string
+    {
+        $path = dirname(__DIR__, 3) . '/' . $file;
+        self::assertFileExists($path);
+
+        return trim((string) preg_replace('/\s+/', ' ', (string) file_get_contents($path)));
+    }
+
+    /**
+     * What a document may not say, and the piece of a template that proves it wrong.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function wrongDescriptions(): array
+    {
+        $slides = 'x-transition:enter-start="opacity-0 translate-x-8"';
+        $oneAtATime = "item.toggleAttribute('inert', this.isOpen)";
+        $chevron = "chevronRightHtml('', 20, 20";
+
+        return [
+            // The names of the pictures, mobile-accordion-*.png, are older than the menu and stay.
+            'an accordion' => ['/(?<!mobile-)accordion/i', 'mobile.phtml', $slides],
+            'several lists open at once' => ['/multiple open|expanded simultaneously/i', 'mobile.phtml', $oneAtATime],
+            'a chevron that turns on the phone' => [
+                '/rotating chevron|chevron (?:icon )?(?:that )?rotat|rotation is animated/i',
+                'mobile.phtml',
+                $chevron,
+            ],
+            'columns side by side' => ['/columns sit on one row/i', 'desktop.phtml', 'megamenu-columns flex flex-col'],
+            'a column of 200 px' => ['/200 ?px/i', 'desktop.phtml', "hasFeatured ? ' minmax(0, 1fr)'"],
+            'a cache that going back empties' => [
+                '/cache reset|panel cache is cleared/i',
+                'desktop.phtml',
+                'if (event.persisted) { this.open = false; this.hoverOpened = false; }',
+            ],
+            'a log of the queries' => [
+                '/logs GraphQL queries|debug\.log` for GraphQL/i',
+                'desktop.phtml',
+                "console.error('[MegaMenu] panel fetch failed",
+            ],
+            'http(s) addresses only' => [
+                '/URLs are validated to begin with/i',
+                'desktop.phtml',
+                '/^https?:\/\//i.test(url) || /^\/(?!\/)/.test(url)',
+            ],
+            'GraphQL errors or timeouts in the console' => [
+                '/Console\) for GraphQL errors|browser console for (?:network errors or timeout|the `\[MegaMenu)'
+                    . '|a failed panel fetch is reported/i',
+                'desktop.phtml',
+                'if (data.errors || !data.data || !data.data.megaMenuPanel) { '
+                    . 'this.panelErrors[itemId] = Date.now(); } else {',
+            ],
+            'event handlers of a block that run' => [
+                '/attributes will fire|block rendering will execute scripts/i',
+                'desktop.phtml',
+                "if (name.startsWith('on') || name === 'srcdoc') { el.removeAttribute(attr.name);",
+            ],
+            'a skeleton in the shape of the panel' => [
+                '/skeleton (?:mimics|fades out)|placeholder columns/i',
+                'desktop.phtml',
+                '<template x-if="showSkeleton"> <div class="megamenu-panel-skeleton animate-pulse space-y-2"',
+            ],
+            'a placeholder that stays after a timeout' => [
+                '/skeleton stays|shows the skeleton instead|without being marked as failed/i',
+                'desktop.phtml',
+                '} catch (e) { this.panelErrors[itemId] = Date.now();',
+            ],
+            'a panel without a delay' => ['/appears immediately/i', 'desktop.phtml', 'const HOVER_DELAY_MS = 120;'],
+            'a category without a mega menu that is always a link' => [
+                '/do not have mega menu enabled appear as/i',
+                'desktop.phtml',
+                '<?php elseif (!empty($childData)): ?> <ul',
+            ],
+            'a request at every opening after a failure' => [
+                '/next opening (?:of the panel )?(?:asks|fetches) again|again the next time (?:it|the panel) opens\. Check'
+                    . '|fetched again the next time it opens|After a failure or a timeout it asks again\./i',
+                'desktop.phtml',
+                'const PANEL_RETRY_MS = 15 * 1000;',
+            ],
+            'panels that open side by side' => [
+                '/toggle its panel independently/i',
+                'desktop.phtml',
+                'this.$dispatch(\'megamenu-item-opened\');',
+            ],
+            'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
+        ];
+    }
+
+    #[DataProvider('wrongDescriptions')]
+    public function testNoDocumentSaysWhatTheTemplateDoesNotDo(string $wrong, string $template, string $proof): void
+    {
+        self::assertStringContainsString($proof, $this->read(self::TEMPLATES . $template), 'the menu has changed');
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression($wrong, $this->read($document), $document);
+        }
+    }
+
+    /** hyva_default.xml comes after default.xml, so our template replaces one that a theme names there. */
+    public function testTheReadmeSaysWhereAThemeNamesItsOwnMenuTemplate(): void
+    {
+        self::assertStringContainsString(
+            'template="BlueFairy_MegaMenuHyva::html/header/menu/desktop.phtml"',
+            $this->read('view/frontend/layout/hyva_default.xml'),
+            'the menu has changed'
+        );
+        self::assertSame(2, preg_match_all('/`default\.xml`.*?is not used, also while/', $this->read('README.md')));
+    }
+
+    /** The labels of the core module's forms, which are not in this package. */
+    public function testNoDocumentGivesAFieldANameTheAdminDoesNotShow(): void
+    {
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/Is Enabled(?:\*\*)? =|Featured Type (?:=|is set)|\*\*Label Text\*\* set'
+                    . '|Label Badge (?:Text|Color|Icon)'
+                    . '|\*\*Mega Menu\*\* tab|Show Banner on Mobile, per store and per category'
+                    . '|`sort_order` to NULL in the admin/',
+                $this->read($document),
+                $document
+            );
+        }
+        self::assertStringContainsString('**Enable Mega Menu**', $this->read('README.md'));
+        self::assertStringContainsString('**Featured Content Type = Image**', $this->read('FEATURES.md'));
+    }
+
+    /** Both documents list what sanitizeCmsHtml() removes: all of it, and nothing it leaves in place. */
+    public function testTheDocumentsListEverythingTakenOutOfACmsBlock(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertSame(1, preg_match(
+            "/root\.querySelectorAll\( '([^']+)' \+ '([^']+)' \)\.forEach\(el => el\.remove\(\)\)/",
+            $menu,
+            $elements
+        ));
+        self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
+        self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
+        self::assertStringContainsString("if (name.startsWith('on') || name === 'srcdoc') {", $menu);
+
+        $removed = [
+            'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
+            'every attribute whose name starts with `on`, and `srcdoc`',
+            'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
+            'where the value starts with ' . $this->inWords(
+                array_map(static fn (string $scheme): string => $scheme . ':', explode('|', $schemes[1])),
+                'or'
+            ),
+            'Everything else stays',
+        ];
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            foreach ($removed as $words) {
+                self::assertStringContainsString($words, $this->read($document), $document);
+            }
+        }
+    }
+
+    /**
+     * `a`, `b` and `c`.
+     *
+     * @param list<string> $names
+     */
+    private function inWords(array $names, string $word): string
+    {
+        $quoted = array_map(static fn (string $name): string => '`' . $name . '`', $names);
+        $last = (string) array_pop($quoted);
+
+        return implode(', ', $quoted) . ' ' . $word . ' ' . $last;
+    }
+
+    public function testTheFeatureListPutsACmsBlockAboveTheLinks(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        $block = strpos($menu, 'x-html="cmsBlockHtml"');
+        $links = strpos($menu, '<div class="megamenu-columns ');
+        self::assertIsInt($block);
+        self::assertIsInt($links);
+        self::assertLessThan($links, $block);
+
+        self::assertStringContainsString(
+            "renders an active CMS block above the links, across the panel's width",
+            $this->read('FEATURES.md')
+        );
+    }
+
+    /** Both forms of the core module offer 1 to 6. */
+    public function testNoDocumentGivesTheCategoryPageOtherColumnCounts(): void
+    {
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/2, 3 or 4|2 to 4 from the category/',
+                $this->read($document),
+                $document
+            );
+        }
+        self::assertStringContainsString('1 to 6', $this->read('FEATURES.md'));
+    }
+
+    public function testTheReadmeNamesEveryAlpineObjectOfTheTemplates(): void
+    {
+        preg_match_all(
+            "/Alpine\.data\('(\w+)'/",
+            $this->read(self::TEMPLATES . 'desktop.phtml') . $this->read(self::TEMPLATES . 'mobile.phtml'),
+            $registered
+        );
+        self::assertCount(5, $registered[1]);
+        self::assertSame(
+            1,
+            preg_match('/### Alpine\.js Components (.*?) ### /', $this->read('README.md'), $section)
+        );
+        preg_match_all('/- \*\*`(\w+)`\*\*/', $section[1], $named);
+
+        self::assertSame($registered[1], $named[1]);
+        self::assertStringContainsString('registers five Alpine data objects', $section[1]);
+    }
+
+    /** The core module renders the block with Magento's CMS filter before it is sent. */
+    public function testTheDocumentsSayThatDirectivesInACmsBlockAreRendered(): void
+    {
+        self::assertDoesNotMatchRegularExpression('/NOT be parsed|returned as-is/i', $this->read('README.md'));
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            self::assertStringContainsString("through Magento's CMS filter", $this->read($document), $document);
+        }
+    }
+
+    /** has_panel is a field of the megaMenu query, worked out for each answer; no table has it. */
+    public function testNoDocumentLooksForHasPanelInTheDatabase(): void
+    {
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/has_panel[^.]{0,20} in the database/',
+                $this->read($document),
+                $document
+            );
+        }
+    }
+
+    public function testEveryQueryInTheDocumentsIsTheOneTheMenuSends(): void
+    {
+        self::assertSame(
+            1,
+            preg_match('/const PANEL_QUERY = `(.*?)`;/', $this->read(self::TEMPLATES . 'desktop.phtml'), $sent)
+        );
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            preg_match_all('/```graphql (.*?) ```/', $this->read($document), $shown);
+            self::assertNotSame([], $shown[1], $document . ' shows no query');
+            foreach ($shown[1] as $query) {
+                self::assertSame(trim($sent[1]), trim($query), $document);
+            }
+        }
+    }
+
+    /** The browser checks of the Hyvä menu run in Chromium only. */
+    public function testTheListingNamesTheBrowserTheChecksRunIn(): void
+    {
+        $listing = $this->read('docs/MARKETING.txt');
+        self::assertDoesNotMatchRegularExpression('/Firefox|WebKit|Safari/i', $listing);
+        self::assertStringContainsString('in Chromium at desktop and phone size', $listing);
+    }
+
+    /** Without the GraphQL companion the menu works, with plain links in its panels. */
+    public function testTheReadmeEnablesTheMenuWithoutTheGraphQlCompanionToo(): void
+    {
+        $readme = $this->read('README.md');
+        self::assertStringContainsString('- BlueFairy_MegaMenuGraphQl (recommended', $readme);
+        self::assertStringContainsString('module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva ```', $readme);
+    }
+
+    public function testTheCaptionOfTheProductsSaysThatThePricesAreLeftOut(): void
+    {
+        self::assertMatchesRegularExpression(
+            '~!\[[^\]]*shop shows [^\]]*price[^\]]*left out of this picture[^\]]*\]'
+                . '\(docs/images/desktop-panel-featured-products\.png\)~',
+            $this->read('FEATURES.md')
+        );
+    }
+}

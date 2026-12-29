@@ -65,7 +65,7 @@ class PreferenceBindingsTest extends TestCase
         self::assertTrue(
             interface_exists(\BlueFairy\MegaMenu\Api\NavigationSourceInterface::class),
             'BlueFairy\MegaMenu\Api\NavigationSourceInterface is not autoloadable. This package '
-            . 'declares bluefairy/module-mega-menu ^2.0 as a hard require, so it should be in the '
+            . 'declares bluefairy/module-mega-menu as a hard require, so it should be in the '
             . "Magento root's vendor/. Run the suite against an installation that has it: "
             . 'MAGENTO_ROOT=/path/to/magento /path/to/magento/vendor/bin/phpunit -c phpunit.xml.dist'
         );

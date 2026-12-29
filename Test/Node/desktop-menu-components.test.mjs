@@ -13,14 +13,51 @@ import vm from 'node:vm';
 const TEMPLATE = new URL('../../view/frontend/templates/html/header/menu/desktop.phtml', import.meta.url);
 const html = readFileSync(TEMPLATE, 'utf8');
 
+// What the script asks the browser for; a test sets what it needs.
+const browser = {
+    fetch: () => Promise.reject(new Error('no answer set')),
+    clientWidth: 1280,
+    // How far the page's clock is ahead, in milliseconds.
+    later: 0,
+    location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
+};
+
+// The page's clock and screen: a timer or a frame comes when the test says so.
+const timers = new Map();
+const frames = [];
+let lastTimer = 0;
+
+function wait(ms) {
+    for (const [id, timer] of [...timers]) {
+        if (timer.ms <= ms) {
+            timers.delete(id);
+            timer.run();
+        }
+    }
+}
+
+function nextFrame() {
+    frames.splice(0).forEach((run) => run());
+}
+
 function loadComponents() {
     const match = html.match(/\n<script>\n([\s\S]*?)\n<\/script>\n<\?php \$hyvaCsp->registerInlineScript\(\) \?>/);
     assert.ok(match, 'the inline script was not found');
     const registered = {};
     let onInit = null;
     const sandbox = {
-        window: { matchMedia: () => ({ matches: true }), innerWidth: 1280 },
+        window: {
+            matchMedia: () => ({ matches: true }),
+            innerHeight: 700,
+            location: browser.location
+        },
         document: {
+            documentElement: {
+                get clientWidth() {
+                    return browser.clientWidth;
+                }
+            },
+            activeElement: null,
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -32,6 +69,17 @@ function loadComponents() {
                 registered[name] = fn;
             }
         },
+        fetch: (...args) => browser.fetch(...args),
+        Date: { now: () => Date.now() + browser.later },
+        AbortController,
+        URL,
+        setTimeout: (run, ms) => {
+            lastTimer += 1;
+            timers.set(lastTimer, { run, ms });
+            return lastTimer;
+        },
+        clearTimeout: (id) => timers.delete(id),
+        requestAnimationFrame: (run) => frames.push(run),
         console
     };
     vm.runInNewContext(match[1], sandbox);
@@ -45,7 +93,12 @@ function loadComponents() {
 function item(root, panelItemId) {
     const dispatched = [];
     const it = Object.assign(Object.create(root), components.megaMenuDesktopItem());
-    it.$root = { dataset: { panelItemId: String(panelItemId) } };
+    it.$root = {
+        dataset: { panelItemId: String(panelItemId) },
+        parentElement: { querySelector: () => null },
+        querySelector: () => null,
+        contains: () => false
+    };
     it.$dispatch = (name, detail) => {
         dispatched.push([name, { ...detail }]);
         root.onOpenPanel({ detail });
@@ -56,8 +109,17 @@ function item(root, panelItemId) {
 
 const components = loadComponents();
 
+/** The pointer reaches an item and stays there. */
+function hover(it) {
+    it.hoverOpen();
+    wait(150);
+}
+
+const asked = (dispatched) => dispatched.filter(([name]) => name === 'megamenu-open-panel');
+
 function root() {
     const r = components.megaMenuDesktop();
+    r.graphqlPath = '/graphql';
     r.fetched = [];
     r.fetchPanel = function (id) {
         this.fetched.push(id);
@@ -81,19 +143,54 @@ test('the item reads its panel id from data-panel-item-id', () => {
 test('hover opens the panel and asks the root for its content', () => {
     const r = root();
     const { it, dispatched } = item(r, 7);
-    it.hoverOpen();
+    hover(it);
     assert.equal(it.open, true);
     assert.equal(it.hoverOpened, true);
-    assert.deepEqual(dispatched, [['megamenu-open-panel', { itemId: 7 }]]);
+    assert.deepEqual(asked(dispatched), [['megamenu-open-panel', { itemId: 7 }]]);
     assert.deepEqual(r.fetched, [7]);
+});
+
+test('a pointer that only passes over an item opens nothing and asks for nothing', () => {
+    const r = root();
+    const { it, dispatched } = item(r, 7);
+    it.hoverOpen();
+    wait(99);
+    assert.equal(it.open, false, 'opened by a pointer on its way to somewhere else');
+    it.canHoverClose();
+    wait(1000);
+    assert.equal(it.open, false);
+    assert.deepEqual(dispatched, []);
+    assert.deepEqual(r.fetched, []);
+});
+
+test('a click or a key opens at once, also while the pointer has just arrived', () => {
+    const r = root();
+    const { it } = item(r, 7);
+    it.hoverOpen();
+    it.toggle();
+    assert.equal(it.open, true);
+    assert.deepEqual(r.fetched, [7]);
+    wait(1000);
+    assert.equal(it.hoverOpened, false, 'the pointer took over a panel that was clicked open');
+    it.canHoverClose();
+    assert.equal(it.open, true);
+});
+
+test('an item the pointer has just reached stays closed when another one opens', () => {
+    const { it } = item(root(), 7);
+    it.hoverOpen();
+    it.eventListeners['@megamenu-item-opened.window'].call(it, { target: 'button' });
+    wait(1000);
+    assert.equal(it.open, false);
 });
 
 test('an item without a panel asks for nothing', () => {
     const r = root();
     const { it, dispatched } = item(r, 0);
-    it.hoverOpen();
+    hover(it);
     it.toggle();
-    assert.deepEqual(dispatched, []);
+    assert.equal(it.open, true);
+    assert.deepEqual(asked(dispatched), []);
     assert.equal(it.panelLoaded(), false);
     assert.equal(it.panelFailed(), false);
 });
@@ -103,12 +200,12 @@ test('toggle opens and asks for the panel; a click after hover keeps it open', (
     const { it, dispatched } = item(r, 3);
     it.toggle();
     assert.equal(it.open, true);
-    assert.deepEqual(dispatched, [['megamenu-open-panel', { itemId: 3 }]]);
+    assert.deepEqual(asked(dispatched), [['megamenu-open-panel', { itemId: 3 }]]);
     it.toggle();
     assert.equal(it.open, false);
 
     const hovered = item(root(), 3).it;
-    hovered.hoverOpen();
+    hover(hovered);
     hovered.toggle();
     assert.equal(hovered.open, true);
 });
@@ -129,15 +226,457 @@ test('skeleton shows while open and neither loaded nor failed', () => {
     assert.equal(it.showSkeleton(), false);
 });
 
-test('alignPanel measures only an open panel', () => {
+test('alignPanel places only an open panel, once it is shown', () => {
     const { it } = item(root(), 5);
     const seen = [];
-    it.checkPanelAlign = (el) => seen.push(el);
+    const later = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$nextTick = (fn) => later.push(fn);
     it.$el = 'panel-div';
+    let watched = 0;
+    it.panelFailed = () => {
+        watched += 1;
+    };
     it.alignPanel();
+    assert.equal(watched, 1, 'the plain links change the height too: Alpine has to run this again for them');
+    assert.equal(later.length, 0);
     it.open = true;
     it.alignPanel();
+    assert.deepEqual(seen, [], 'measured before Alpine shows it');
+    later.forEach((fn) => fn());
     assert.deepEqual(seen, ['panel-div']);
+});
+
+/** The left and right edge of a panel in the window, as placePanel() puts it. */
+function placed(itemLeft, width, align = 'start', panel = { style: {} }) {
+    const { it } = item(root(), 5);
+    it.$root.getBoundingClientRect = () => ({ left: itemLeft, width: 60, bottom: 100 });
+    Object.assign(panel, {
+        offsetWidth: width,
+        dataset: { megamenuPanel: align },
+        setAttribute: (name, value) => {
+            panel[name] = value;
+        },
+        removeAttribute: (name) => {
+            delete panel[name];
+        }
+    });
+    it.placePanel(panel);
+    const left = itemLeft + parseFloat(panel.style.left);
+
+    return [left, left + width];
+}
+
+test('a panel starts at its item and stays inside the window', () => {
+    browser.clientWidth = 1024;
+    assert.deepEqual(placed(100, 640), [100, 740]);
+    assert.deepEqual(placed(500, 640), [368, 1008]);
+    assert.deepEqual(placed(900, 640), [368, 1008]);
+    assert.deepEqual(placed(2, 640), [16, 656]);
+    assert.deepEqual(placed(400, 160, 'center'), [350, 510]);
+    assert.deepEqual(placed(20, 160, 'center'), [16, 176]);
+    browser.clientWidth = 1280;
+});
+
+test('a panel opened again stands where it stood, and a long one ends above the bottom of the window', () => {
+    const panel = { style: {} };
+    const first = placed(900, 640, 'start', panel);
+    assert.deepEqual(placed(900, 640, 'start', panel), first);
+    // 700 high, the bar ends at 100, 16 of margin.
+    assert.equal(panel.style.maxHeight, '584px');
+});
+
+test('only a panel longer than its limit keeps the wheel to itself', () => {
+    const panel = { style: {}, scrollHeight: 900, clientHeight: 584 };
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.style.overscrollBehavior, 'contain');
+    panel.scrollHeight = 584;
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.style.overscrollBehavior, '');
+    const classes = html.match(/class="[^"]*overflow-y-auto[^"]*"/g);
+    assert.equal(classes.length, 2, 'control: the panel and the plain drop-down');
+    assert.doesNotMatch(classes.join(' '), /overscroll/, 'a class holds the wheel over a short panel too');
+});
+
+test('a panel that scrolls is no stop of the Tab key, and is not closed while it has the focus itself', () => {
+    const panel = { style: {}, scrollHeight: 900, clientHeight: 584 };
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.tabindex, '-1');
+    panel.scrollHeight = 584;
+    placed(100, 640, 'start', panel);
+    assert.equal('tabindex' in panel, false, 'a short panel keeps it');
+
+    const { it } = item(root(), 5);
+    hover(it);
+    it.$root.querySelector = (selector) =>
+        selector.split(', ').includes('[data-megamenu-panel]:focus-visible') ? panel : null;
+    it.canHoverClose();
+    assert.equal(it.open, true);
+});
+
+test('resizing and a picture that arrives place the open panel again, and only that', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const events = ['@resize.window', '@load.capture'];
+    events.forEach((name) => it.eventListeners[name].call(it));
+    assert.deepEqual(seen, []);
+    it.open = true;
+    events.forEach((name) => it.eventListeners[name].call(it));
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
+});
+
+test('scrolling places the open panel once for each picture the screen draws', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const scroll = () => it.eventListeners['@scroll.window.passive'].call(it);
+    scroll();
+    assert.equal(frames.length, 0, 'a closed panel needs no frame');
+    it.open = true;
+    scroll();
+    scroll();
+    scroll();
+    assert.deepEqual(seen, [], 'measured more often than the screen draws');
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div']);
+    scroll();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
+});
+
+test('the pointer closes only a panel it opened, and none that holds the keyboard focus', () => {
+    const hovered = item(root(), 5).it;
+    hover(hovered);
+    hovered.canHoverClose();
+    assert.equal(hovered.open, false);
+
+    const clicked = item(root(), 5).it;
+    clicked.toggle();
+    clicked.canHoverClose();
+    assert.equal(clicked.open, true);
+
+    const tabbed = item(root(), 5).it;
+    hover(tabbed);
+    tabbed.$root.querySelector = (selector) => (selector.includes(':focus-visible') ? {} : null);
+    tabbed.canHoverClose();
+    assert.equal(tabbed.open, true);
+});
+
+test('hovering changes nothing while another panel holds the keyboard focus', () => {
+    const { it, dispatched } = item(root(), 5);
+    it.$root.parentElement.querySelector = () => ({});
+    hover(it);
+    assert.equal(it.open, false);
+    assert.deepEqual(dispatched, []);
+});
+
+test('an item closes when another one opens, and not on its own event', () => {
+    const { it } = item(root(), 5);
+    const event = { target: 'button' };
+    it.open = true;
+    it.$root.contains = () => true;
+    it.eventListeners['@megamenu-item-opened.window'].call(it, event);
+    assert.equal(it.open, true);
+    it.$root.contains = () => false;
+    it.eventListeners['@megamenu-item-opened.window'].call(it, event);
+    assert.equal(it.open, false);
+});
+
+test('Escape closes a hovered panel with the focus elsewhere, and leaves the focus alone', () => {
+    const { it } = item(root(), 5);
+    let stopped = 0;
+    let focused = 0;
+    const event = {
+        stopPropagation: () => {
+            stopped += 1;
+        }
+    };
+    it.$el = {
+        contains: () => false,
+        querySelector: () => ({
+            focus: () => {
+                focused += 1;
+            }
+        })
+    };
+    it.escape(event);
+    assert.equal(stopped, 0, 'an Escape with nothing open must reach the page');
+    hover(it);
+    it.escape(event);
+    assert.equal(it.open, false);
+    assert.equal(stopped, 1);
+    assert.equal(focused, 0);
+    hover(it);
+    it.$el.contains = () => true;
+    it.escape(event);
+    assert.equal(focused, 1);
+});
+
+/** The root component of a page with this GraphQL address, with no link in its menu. */
+function started(graphqlUrl, links = []) {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: { storeCode: 'en', graphqlUrl, loadingText: 'Loading' }, querySelectorAll: () => links };
+    r.init();
+    return r;
+}
+
+test('the panel request goes to the address of the page: host of the window, path of the store', () => {
+    assert.equal(started('https://shop.example/graphql/').graphqlPath, '/graphql');
+    assert.equal(started('http://shop.example/en/graphql/').graphqlPath, '/en/graphql');
+    assert.equal(started('https://shop.example/shop/index.php/graphql/').graphqlPath, '/shop/index.php/graphql');
+});
+
+test('a panel is asked for with GET, the Store header and no copy in the browser', async () => {
+    const r = started('https://shop.example/shop/graphql/');
+    const requests = [];
+    browser.fetch = async (url, options) => {
+        requests.push([url, options]);
+        return { json: async () => ({ data: { megaMenuPanel: { columns: [], featured: null } } }) };
+    };
+    await r.fetchPanel(7);
+    await r.fetchPanel(7);
+
+    const [url, options] = requests[0];
+    const address = new URL(url, 'https://shop.example');
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.body, undefined);
+    // Nothing about the shopper: the store decides from the session which answers a cache may keep.
+    assert.deepEqual(Object.entries(options.headers), [['Store', 'en']]);
+    assert.deepEqual([...address.searchParams.keys()].sort(), ['query', 'variables']);
+    assert.equal(options.cache, 'no-store');
+    assert.equal(address.pathname, '/shop/graphql');
+    assert.equal(address.searchParams.get('variables'), '{"categoryId":7}');
+    assert.match(address.searchParams.get('query'), /^query MegaMenuPanel\(\$categoryId: Int!\) \{ megaMenuPanel/);
+    assert.doesNotMatch(address.searchParams.get('query'), /\s\s|\n/);
+    assert.ok(url.length < 1000, `the address is ${url.length} long`);
+    assert.equal(requests[1][0], url, 'a cache keeps one answer per address');
+    assert.equal(r.isPanelLoaded(7), true);
+});
+
+test('a refused request shows the plain links', async () => {
+    const r = started('/graphql/');
+    browser.fetch = async () => ({ json: async () => ({ errors: [{ message: 'no GET here' }] }) });
+    await r.fetchPanel(7);
+    assert.equal(r.hasPanelError(7), true);
+    assert.equal(r.isPanelLoaded(7), false);
+});
+
+/** An answer that never comes: the request ends only when it is given up. */
+const never = (url, { signal }) =>
+    new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('given up'), { name: 'AbortError' })));
+    });
+
+/** An answer with this panel. */
+const answered = (megaMenuPanel) => async () => ({ json: async () => ({ data: { megaMenuPanel } }) });
+
+test('a panel without an answer shows the plain links after 8 seconds, and asks again 15 later', async () => {
+    const r = started('/graphql/');
+    const { it } = item(r, 7);
+    let asks = 0;
+    const answer = (how) => {
+        browser.fetch = (...args) => {
+            asks += 1;
+            return how(...args);
+        };
+    };
+    const settled = () =>
+        new Promise((resolve) => {
+            setImmediate(resolve);
+        });
+
+    answer(never);
+    it.toggle();
+    wait(7999);
+    await settled();
+    assert.equal(it.showSkeleton(), true, 'gave up too early');
+    wait(8000);
+    await settled();
+    assert.equal(it.showSkeleton(), false, 'the skeleton stays for good');
+    assert.equal(it.panelFailed(), true, 'the plain links do not show');
+    it.toggle();
+
+    /** Opens the panel twice: just before the 15 seconds are over, and just after. */
+    const openLater = (sofar, after) => {
+        browser.later += 14000;
+        it.toggle();
+        assert.equal(asks, sofar, `asked again at once after ${after}`);
+        assert.equal(it.panelFailed(), true);
+        assert.equal(it.showSkeleton(), false);
+        it.toggle();
+        browser.later += 1000;
+        it.toggle();
+        assert.equal(asks, sofar + 1, `not asked again after ${after}`);
+    };
+
+    answer(async () => ({ json: async () => ({ errors: [{ message: 'too many requests' }] }) }));
+    openLater(1, 'a timeout');
+    assert.equal(it.showSkeleton(), true);
+    await settled();
+    assert.equal(it.panelFailed(), true);
+    it.toggle();
+
+    answer(answered({ columns: [], featured: null }));
+    openLater(2, 'a refusal');
+    await settled();
+    assert.equal(it.panelLoaded(), true);
+    assert.equal(it.panelFailed(), false, 'the plain links show beside the panel');
+    it.toggle();
+    it.toggle();
+    assert.equal(asks, 3, 'a loaded panel is asked for again');
+    browser.later = 0;
+});
+
+test('without a GraphQL address the plain links show at once and nothing is asked for', () => {
+    let asks = 0;
+    browser.fetch = async () => {
+        asks += 1;
+        throw new TypeError('nobody there');
+    };
+    const open = (graphqlUrl) => {
+        const { it } = item(started(graphqlUrl), 7);
+        it.toggle();
+        return [asks, it.panelFailed(), it.showSkeleton()];
+    };
+    assert.deepEqual(open(undefined), [0, true, false]);
+    assert.deepEqual(open('/graphql/'), [1, false, true], 'control: with an address the menu asks');
+});
+
+test('the plain links of an open panel stay when the pointer comes back to it', () => {
+    const r = root();
+    const { it } = item(r, 7);
+    it.toggle();
+    r.panelErrors[7] = true;
+    hover(it);
+    assert.deepEqual(r.fetched, [7], 'asked again under the pointer');
+    it.toggle();
+    hover(it);
+    assert.deepEqual(r.fetched, [7, 7], 'control: the next opening asks');
+});
+
+test('the loading text is there while a panel is on its way, and gone with its answer or without one', async () => {
+    const r = started('/graphql/');
+    assert.equal(r.loadingMessage(), '');
+    for (const answer of [
+        answered({ columns: [], featured: null }),
+        async () => {
+            throw new TypeError('offline');
+        }
+    ]) {
+        browser.fetch = answer;
+        const request = r.fetchPanel(7);
+        assert.equal(r.loadingMessage(), 'Loading');
+        await request;
+        assert.equal(r.loadingMessage(), '');
+    }
+});
+
+test('Featured type Image without a picture leaves no column', async () => {
+    const r = started('/graphql/');
+    const answer = (url) => async () => ({
+        json: async () => ({
+            data: {
+                megaMenuPanel: {
+                    columns: [{ items: [] }],
+                    featured: { type: 'image', image_url: url, image_link: '/gear.html' }
+                }
+            }
+        })
+    });
+    browser.fetch = answer(null);
+    await r.fetchPanel(7);
+    assert.equal(r.panelCache[7].featured, null);
+    assert.equal(r.megaMenuPanelGridStyle(r.panelCache[7]), 'grid-template-columns: minmax(10rem, 16rem)');
+    browser.fetch = answer('/media/a.png');
+    await r.fetchPanel(8);
+    assert.equal(r.panelCache[8].featured.image_url, '/media/a.png');
+});
+
+/** Whether a link is marked while the page at this address is open. */
+function isMarked(url, address) {
+    const { href } = browser.location;
+    browser.location.href = `https://shop.example${address}`;
+    try {
+        return started('/graphql/').isCurrentUrl(url);
+    } finally {
+        browser.location.href = href;
+    }
+}
+
+test('a link with a query or an anchor of its own is the open page only when the whole address is', () => {
+    for (const link of ['/en/gear.html?color=red', '/en/gear.html#top', '/en/gear.html?color=red#top']) {
+        assert.equal(isMarked(link, link), true, link);
+        assert.equal(isMarked(`https://shop.example${link}`, link), true, link);
+        for (const page of [
+            '/en/gear.html',
+            '/en/gear.html?p=2',
+            '/en/gear.html?color=blue',
+            '/en/men.html?color=red'
+        ]) {
+            assert.equal(isMarked(link, page), false, `${link} on ${page}`);
+        }
+        assert.equal(isMarked('/en/gear.html', link), true, `the plain link on ${link}`);
+    }
+    assert.equal(isMarked('/en/gear.html/?color=red', '/en/gear.html?color=red'), true, 'a trailing slash');
+});
+
+test('links to the open page are marked, whatever the page has for a query or a trailing slash', () => {
+    const r = started('/graphql/');
+    for (const url of ['https://shop.example/en/gear.html', '/en/gear.html/', '/en/gear.html?p=2']) {
+        assert.equal(r.isCurrentUrl(url), true, url);
+    }
+    for (const url of [
+        '#',
+        '',
+        '/en/gear',
+        '/gear.html',
+        'https://other.example/en/gear.html',
+        '/en/gear.html?a=1#top'
+    ]) {
+        assert.equal(r.isCurrentUrl(url), false, url);
+    }
+
+    const button = {};
+    const link = (href, seeAll) => ({
+        getAttribute: () => href,
+        setAttribute(name, value) {
+            this[name] = value;
+        },
+        classList: { contains: () => seeAll },
+        closest: () => ({
+            querySelector: () => ({
+                setAttribute: (name, value) => {
+                    button[name] = value;
+                }
+            })
+        })
+    });
+    const links = [link('/en/men.html', true), link('/en/gear.html', false)];
+    started('/graphql/', links);
+    assert.equal(links[0]['aria-current'], undefined);
+    assert.equal(links[1]['aria-current'], 'page');
+    assert.deepEqual(button, {});
+    started('/graphql/', [link('/en/gear.html', true)]);
+    assert.deepEqual(button, { 'aria-current': 'page' });
+});
+
+test('a plain link that stands in for the panel is marked like the other links', () => {
+    const { it } = item(started('/graphql/'), 7);
+    const current = (href) => {
+        it.$el = { getAttribute: (name) => (name === 'href' ? href : null) };
+        return it.linkCurrent();
+    };
+    assert.equal(current('https://shop.example/en/gear.html'), 'page');
+    assert.equal(current('/en/men.html'), null);
+    assert.equal(current('/en/gear.html?color=red'), null);
+    const fallback = html.split('<template x-if="panelFailed">')[1].split('</template>')[0];
+    const links = fallback.match(/<a\s[\s\S]*?class="[^"]*"/g);
+    assert.equal(links.length, 1, 'control: the one link of the loop');
+    assert.match(links[0], /\s:aria-current="linkCurrent"\s/);
+    assert.match(links[0], /aria-\[current=page\]:font-medium/, 'nobody sees the mark');
 });
 
 function panelFor(data) {
@@ -200,6 +739,10 @@ test('loop methods read the x-for item and keep the URL and colour rules', () =>
     assert.equal(p.hasChildLabel.call(child), true);
     assert.equal(p.childLabelStyle.call(child), 'background-color: #2563eb');
     assert.equal(p.hasGrandchildren.call(child), true);
+    assert.equal(p.childCurrent.call(child), null);
+    assert.equal(p.childCurrent.call(scope({ child: { url: '/en/gear.html' } })), 'page');
+    assert.equal(p.grandCurrent.call(scope({ grand: { url: '/en/gear.html' } })), 'page');
+    assert.equal(p.grandCurrent.call(scope({ grand: { url: '/en/men.html' } })), null);
 
     const plain = scope({ child: { url: '/shoes.html', label: null, children: [] } });
     assert.equal(p.childUrl.call(plain), '/shoes.html');

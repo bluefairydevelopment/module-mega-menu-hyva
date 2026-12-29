@@ -7,7 +7,7 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <!--
-        M2MAP-230. Registers view/frontend/tailwind with Hyva's config generator
+        Registers view/frontend/tailwind with Hyva's config generator
         so the theme's Tailwind build scans this module's templates. Without it
         every utility class appearing ONLY here is purged from the compiled CSS
         and the element renders as though the class had never been written - no

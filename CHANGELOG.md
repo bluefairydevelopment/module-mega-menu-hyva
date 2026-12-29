@@ -2,31 +2,77 @@
 
 ## Unreleased
 
-### Tests
+### Fixed
 
-- **Six checks that left with this package are back, in this repository.** When this package was a
-  package inside the `module-mega-menu` monorepo, six parameterised cases named `MegaMenuHyva` ran
-  against it from the base package's suite. Removing the directory took them with it, and nothing
-  here replaced them - so for a few hours this package shipped a `phpstan.neon.dist`, an
-  `etc/module.xml` and an `etc/di.xml` that nothing checked. The six were identified by name, by
-  diffing the junit case lists of the run before and the run after, rather than by reading the diff.
-  - `StaticAnalysisNeverLoadsTheUnitFrameworkTest` (3 cases): under phpstan the bootstrap must not
-    load Magento's unit-test framework, whose stand-in factories hide every type behind them; the
-    unit run still must; and analysis must refuse a root with no compiled code.
-  - `TheManifestDeclaresEveryMagentoModuleTheCodeUsesTest` (2 cases): every Magento module the
-    shipped code refers to is required in `composer.json`, and every required `magento/module-*`
-    appears in `etc/module.xml`'s `<sequence>`.
-  - `PreferenceBindingsTest` (1 case): the `<preference>` in `etc/di.xml` binds an interface that
-    exists to a class that exists and really is an instance of it.
-- **No dev dependency was added, and none was needed.** `bluefairy/module-mega-menu` is already a
-  hard `require` of this package, so wherever this package is installed the core is in the Magento
-  root's `vendor/` and its interface is autoloadable. Putting it in `require-dev` would have been
-  worse than useless: the core is not on public Packagist, so `composer install` in this public
-  repository would fail outright for anyone without Private Packagist credentials.
-- The monorepo's `PreferenceBindingsTest` prepended an autoloader for sibling packages, because it
-  read uninstalled sibling trees and a copy in `vendor/` would have tested the installed package
-  instead of the tree under test. That hack is deliberately not ported: here the core genuinely is
-  an installed dependency, and the installed copy is exactly what should be checked.
+- **A featured product shows the price Magento's product lists show the shopper**, with special prices and the customer group's tier price for one piece. Those were left out, a bundle and a grouped product showed $0.00, and a configurable product's price was converted twice in another currency. This comes with the core module 2.2.
+- A featured product has no price where that is below its minimum advertised price (MAP), as in Magento's product lists. This comes with the core module 2.2.
+- **With Enable Mega Menu at No, the store shows Hyvä's own menu**, on desktop and phone. It showed a menu of this extension without labels and panels, in which a category with subcategories was a button and not a link.
+- **A menu change shows on pages that are already cached.** The menu's cache tags did not reach the full page cache on Hyvä, so a saved menu item appeared only when the cache was flushed or ran out. This holds for Magento's own page cache and for Varnish.
+- A desktop panel always stands inside the window, at every width, each time it opens and after the window is resized. It was cut off in windows around 1024 px, and could change its place from one opening to the next.
+- A panel longer than the window can be scrolled to its end, under a sticky header too. In Firefox the Tab key goes to its first link, not to the panel itself.
+- Escape closes a panel that hovering opened, wherever the keyboard focus is. A panel opened with a click or a key, or with the keyboard focus inside, no longer closes when the pointer leaves it. One panel is open at a time.
+- The menu bar shows at once, before the page's scripts have started.
+- Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
+- The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current, also among the plain links that show when a panel cannot load.
+- A link to a part of a page or to a filtered list, such as `/gear.html#sale` or `/gear.html?color=red`, is marked as the open page only there, and no longer on `/gear.html` itself.
+- A panel without an answer after 8 seconds shows the plain links; the grey placeholder stayed. After that, or after a refused request, the menu waits 15 seconds before it asks for that panel again.
+- Without the GraphQL companion the panels show the plain links at once. The menu sent a request that nothing could answer, and showed the grey placeholder until it was refused.
+- Screen readers announce that a panel is loading. The text was there, but hidden from them.
+- A theme whose stylesheet is still built with Tailwind 3 finds the menu's classes. The package had a file for Tailwind 4 only.
+- The badge in the phone menu has its icon, and the default blue when no colour is set, as on the desktop.
+- Featured type *Image* without a picture no longer leaves an empty link and column.
+- The plain links, shown when a panel cannot load and for a category without a panel, use the URL and badge of a child override.
+- The badge of a subcategory stands beside its name in the panel, not below it.
+
+### Changed
+
+- **The core module 2.2 or later is required, and the GraphQL companion, if you use it, has to be 2.2 or later.**
+  Update all the mega menu packages together: with an older one, cached panels could show old content.
+- **Hyvä's theme module 1.4.0 or later is required.** The package allowed 1.3.11, but the phone menu needs a dialog that Hyvä first shipped in 1.4.0.
+- **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. A panel with featured products or a CMS block is built for each request, because prices depend on the shopper. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
+- For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
+- A desktop panel opens when the pointer has stayed on its item for a moment (0.12 seconds). A pointer that only crosses the menu bar opens nothing and sends no request. A click or a key opens at once.
+- The menu templates' styles changed: rebuild your theme's CSS after the update.
+- The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
+- In the GraphQL answers a subcategory has the `level` 1, as without this companion. It had 0.
+- For developers: the constructor of `Model\HyvaNavigationSource` has a new last argument, the core module's `Model\Config`.
+
+### Documentation
+
+- The README has a new section, *Before You Update*: what to check first, and how to update the packages together.
+- The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
+- The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
+- The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
+- The installation steps now rebuild the theme stylesheet before static content is deployed.
+- **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
+- The README says what changes on the storefront when this companion is disabled.
+- The README says on which editions and versions of Magento each kind of test ran, and on which versions of PHP.
+- The README says how a theme keeps a menu template of its own.
+- Every picture of the features guide is new, taken on an example store.
+- The features guide says what each picture shows.
+- The features guide says that a panel opens after 0.12 seconds, and that a category without a mega menu still opens a list of its subcategories.
+- The README says what a theme that pins its header has to do for the panels.
+- The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
+- The features guide says when `has_panel` is true: a column count alone does not give an item a panel.
+- The README no longer says that an update leaves the templates and the markup as they were.
+- The features guide says that a panel's columns stand one under the other, that the category form offers 1 to 6 of them, and that a featured image or products get the rest of the panel's width.
+- The features guide shows the `megaMenuPanel` query the menu sends. The two queries it showed before used a field that does not exist.
+- The README and the features guide are corrected on six points:
+  - Going back to a page closes the menu; it does not empty the panel cache.
+  - The module registers five Alpine objects, not two.
+  - **Enable Debug Logging** logs cache purges and saves of a category's Mega Menu section, not GraphQL queries. In production mode Magento needs a setting of its own for `debug.log`.
+  - Widgets, variables and other directives in a featured CMS block are rendered.
+  - Root-relative URLs are accepted in a panel, as well as `http://` and `https://`.
+  - `has_panel` is a field of the `megaMenu` query, not something to look for in the database.
+- The README said that `on*` attributes in a featured CMS block run. They are removed. The README and the features guide now list everything the menu removes from a block, and say that the rest stays.
+- The troubleshooting steps say where to look when a panel does not load: a GraphQL error is in the answer of the `/graphql` request. The browser console shows only network errors and answers that are not JSON.
+- "Browser Support" in the features guide says which browser our automated tests of the Hyvä menu use. It named browsers they do not run in.
+- A comment in the desktop template said that event handlers in a featured CMS block run. The menu removes them.
+- The documents use the field names of the admin, such as **Enable Mega Menu** and **Featured Content Type**.
+- The README says what orders the menu: categories follow the category tree, and *Sort Order* applies to CMS Page and Custom Link items. It described a setting that does not exist.
+- The features guide describes the loading placeholder as it is, and says that a CMS block stands above the links.
+- The picture of the featured products leaves their prices out, and its caption says so. The shop shows them.
+- The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
 
 ## 2.2.0 — 2026-11-27
 

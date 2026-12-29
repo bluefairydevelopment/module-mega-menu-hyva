@@ -15,7 +15,7 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Renders a menu label's icon on Hyvä, and never breaks the menu doing it (M2MAP-688).
+ * Renders a menu label's icon on Hyvä, and never breaks the menu doing it.
  *
  * desktop.phtml used to hand the stored label_icon value straight to
  * LucideIcons::renderHtml(). The admin form offers star, flame, new, sale and hot;

@@ -11,17 +11,18 @@
         <!--
          * The mega menu Navigation decorator is injected into both Hyva menu blocks
          * as the 'viewModel' argument, scoped to these two blocks only (no global
-         * preference). The templates below read it with $block->getData('viewModel')
-         * instead of ViewModelRegistry::require(Navigation::class).
+         * preference). The templates below take the same shared instance from Hyva's
+         * ViewModelRegistry, which passes its cache tags on to the page; the argument stays
+         * for themes with a copy of a template that reads $block->getData('viewModel').
          *
-         * M2MAP-688: this injection used to live in the BASE module's default.xml,
+         * This injection used to live in the BASE module's default.xml,
          * which named these Hyva-only blocks. It moved here unchanged; hyva_default is
          * applied on exactly the Hyva pages default was, so the blocks receive the same
          * argument as before.
          *
-         * There is no ifconfig here: the decorator is always injected, and
-         * BlueFairy\MegaMenu\ViewModel\Navigation::getNavigation() returns the theme's
-         * plain tree when the extension is disabled in admin, so no enrichment loads.
+         * The templates are set with the attribute, not with an action: an action runs after all
+         * attributes, and would win over a theme that names a template of its own in its
+         * hyva_default.xml. Where the mega menu is off, our templates print Hyvä's own menu.
         -->
         <referenceBlock name="topmenu_desktop"
                         template="BlueFairy_MegaMenuHyva::html/header/menu/desktop.phtml">
@@ -39,10 +40,10 @@
         </referenceBlock>
 
         <!--
-         * M2MAP-688: the base module's Luma renderer is declared as a child of Luma's
+         * The base module's Luma renderer is declared as a child of Luma's
          * catalog.topnav, which Hyva themes do not have. Magento already drops a child of
          * a missing parent (planting the opposite - deleting this line - left
-         * HyvaMenuRenderTest green, M2MAP-688); this removes it explicitly so Hyva pages
+         * HyvaMenuRenderTest green); this removes it explicitly so Hyva pages
          * do not depend on that cleanup, and it is never scheduled on them.
         -->
         <referenceBlock name="bluefairy.megamenu.luma" remove="true"/>
@@ -51,12 +52,12 @@
          * Strict CSP: Hyvä caches topmenu_generic, the parent of both menu blocks, in the block
          * HTML cache. A cached render replays the CSP nonce of the request that filled the cache
          * and registers no hash, so the browser refuses both menu scripts. The parent is not
-         * block-cached here; full page cache still caches the page.
+         * block-cached while the mega menu is on; full page cache still caches the page.
         -->
         <referenceBlock name="topmenu_generic">
-            <arguments>
-                <argument name="cache_lifetime" xsi:type="null"/>
-            </arguments>
+            <action method="unsetData" ifconfig="bluefairy_megamenu/general/enabled">
+                <argument name="key" xsi:type="string">cache_lifetime</argument>
+            </action>
         </referenceBlock>
     </body>
 </page>

@@ -2,64 +2,157 @@
 
 **Free and open source (MIT).** The Hyvä theme companion for the paid `bluefairy/module-mega-menu` extension. Published on packagist.org; the core module is sold separately. The Hyvä desktop panels also want `bluefairy/module-mega-menu-graph-ql`, which is part of the paid extension.
 
-Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega menu components with desktop hover-activated panels and mobile accordion navigation, featuring GraphQL lazy-loading, skeleton loading states, and full-page cache invalidation support.
+Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega menu components with desktop hover-activated panels and a phone menu that slides from list to list, featuring GraphQL lazy-loading, skeleton loading states, and full-page cache invalidation support.
 
 **Install it on Hyvä stores only.** The core module has no Hyvä dependency and renders the mega menu on Luma by
 itself; this module is where the Hyvä dependency lives. It binds the core's navigation tree source
 (`BlueFairy\MegaMenu\Api\NavigationSourceInterface`) to Hyvä's own `Navigation` view model
 (`etc/di.xml` → `Model/HyvaNavigationSource.php`), injects the core `Navigation` view model into Hyvä's
-`topmenu_desktop`/`topmenu_mobile` blocks (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
-renderer off Hyvä pages. A Hyvä store upgrading from an earlier release keeps the same templates, markup and cache
-identities.
+`topmenu_desktop`/`topmenu_mobile` blocks and gives them its templates, which print Hyvä's own menu while the mega
+menu is off (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma renderer off Hyvä pages.
 
 ---
 
 ## Requirements
 
-- Magento 2.4.8 or 2.4.9 (`magento/framework ~103.0.8`), measured on 2.4.8-p5 and 2.4.9 (unit, static-analysis, integration and browser suites). The constraint also admits 2.4.8 before -p5, any later 2.4 release on framework 103.0.10 or above (2.4.10 onwards, none released yet), and Adobe Commerce on the same releases; none of these has been run. It refuses 2.4.7 and earlier and any 103.1 framework.
-- PHP 8.3, 8.4 or 8.5 (the unit suites are run on all three; the integration and browser checks on 8.4 - Magento 2.4.8 - and 8.5 - 2.4.9)
-- Hyva Theme (required), with `hyva-themes/magento2-theme-module` 1.3.11 or later: the menu templates use its `HyvaCsp` view model, which first shipped in 1.3.11
-- BlueFairy_MegaMenu 2.0 or later (required — released together with this module; update both)
-- BlueFairy_MegaMenuGraphQl (required for GraphQL lazy-loading of panel content; strongly recommended)
+- Magento 2.4.8 or 2.4.9 (`magento/framework ~103.0.8`), measured on Magento Open Source 2.4.8-p5 and 2.4.9 (unit, static-analysis and integration suites) and on Adobe Commerce 2.4.8 and 2.4.9 (integration suite). The browser suite ran on Magento Open Source 2.4.9 only. The constraint also admits 2.4.8 before -p5 and any later 2.4 release on framework 103.0.10 or above (2.4.10 onwards, none released yet); neither has been run. It refuses 2.4.7 and earlier and any 103.1 framework.
+- PHP 8.3, 8.4 or 8.5 (the unit suites are run on all three; the integration suite on 8.3 and 8.4 - Magento 2.4.8 - and 8.5 - 2.4.9 -, the browser suite on 8.5)
+- Hyva Theme (required), with `hyva-themes/magento2-theme-module` 1.4.0 or later: the phone menu uses its dialog for Alpine.js (`x-htmldialog`), which first shipped in 1.4.0
+- BlueFairy_MegaMenu 2.2 or later (required — released together with this module; update both)
+- BlueFairy_MegaMenuGraphQl (recommended: the desktop panels get their content from it; without it they show plain links to the subcategories, at once and without a request). If it is installed, it has to be 2.2 or later
 
 ---
 
 ## Installation
 
-### 1. Install the core and Hyva companion modules
+### 1. Add the Private Packagist repository for the paid packages
+
+This companion is free and open source, published on public Packagist. It needs no repository
+configuration and no credentials of its own.
+
+The core module it extends, `bluefairy/module-mega-menu`, and the GraphQL companion are paid packages
+distributed through Private Packagist. They are not on public Packagist, so `composer require` cannot
+find them until the repository and your credentials are configured. If the core module is already
+installed, this is done: go on with step 2. Otherwise run this first, in your Magento project root:
 
 ```bash
-# Core module (required first)
-composer require bluefairy/module-mega-menu
-
-# Hyva companion
-composer require bluefairy/module-mega-menu-hyva
-
-# GraphQL companion (strongly recommended for dynamic panel loading)
-composer require bluefairy/module-mega-menu-graph-ql
+composer config repositories.bluefairy composer \
+    https://bluefairy.repo.packagist.com/<your-repository-slug>/
+composer config --auth http-basic.bluefairy.repo.packagist.com \
+    <your-username> <your-password>
 ```
 
-### 2. Enable the modules
+`composer config --auth` writes `auth.json` in the project root. If you prefer to create it by
+hand, it takes this shape:
+
+```json
+{
+    "http-basic": {
+        "bluefairy.repo.packagist.com": {
+            "username": "<your-username>",
+            "password": "<your-password>"
+        }
+    }
+}
+```
+
+The credentials email sent with your purchase gives your repository address, which ends in your
+slug, and your username. Your password is your licence token: the email either contains it or links
+to the page where you can copy it.
+
+### 2. Require the packages
+
+```bash
+# Core module (paid, from Private Packagist)
+composer require bluefairy/module-mega-menu
+
+# GraphQL companion (paid, from Private Packagist; recommended, the desktop panels get their content from it)
+composer require bluefairy/module-mega-menu-graph-ql
+
+# This Hyva companion (free, from public Packagist)
+composer require bluefairy/module-mega-menu-hyva
+```
+
+### 3. Enable the modules
 
 ```bash
 php bin/magento module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
 ```
 
-### 3. Run setup and compile
+Without the GraphQL companion:
+
+```bash
+php bin/magento module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva
+```
+
+### 4. Run setup and compile
 
 ```bash
 php bin/magento setup:upgrade
 php -d memory_limit=2G bin/magento setup:di:compile
+```
+
+### 5. Rebuild your theme's CSS
+
+Hyvä compiles one stylesheet per theme, from the classes it finds in the registered modules. Until
+yours is rebuilt, the menu has only the classes your theme already uses. Run your theme's build
+command, for example `npm run build`, in the theme's `web/tailwind` directory:
+
+```bash
+php bin/magento hyva:config:generate
+cd app/design/frontend/<Vendor>/<theme>/web/tailwind
+npm run build
+```
+
+This works for themes built with Tailwind 4 and with Tailwind 3: the package has a file for each
+(`view/frontend/tailwind/module.css` and `tailwind.config.js`).
+
+### 6. Deploy static content and flush the cache
+
+Deploy after the stylesheet has been rebuilt, never before: in production mode the store serves the
+deployed copy. Back in the Magento project root:
+
+```bash
+# Production mode only
 php bin/magento setup:static-content:deploy
 php bin/magento cache:flush
 ```
 
-### 4. Verify installation
+### 7. Verify installation
 
 ```bash
 php bin/magento module:status BlueFairy_MegaMenuHyva
 # Expected: Module is enabled
 ```
+
+---
+
+## Before You Update
+
+For an update from 2.2.0 or earlier to 2.3. Take a database backup, and try the update on a copy of your store first.
+
+**Check these points:**
+
+- **Hyvä's theme module** has to be 1.4.0 or later. Update it first.
+- **Featured CMS blocks** show only on the store views they are assigned to: **Content → Blocks**, field *Store View*.
+- **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**. They also take in special prices and the customer group's tier price for one piece, which were left out. A product priced below its minimum advertised price (MAP) is shown without a price. Compare a few of them with the same products on a category page.
+- **GET requests to `/graphql`** have to pass your firewall, proxy or CDN. The menu asked for its panels with POST before. Where GET is refused, the panels show plain links.
+- **Panels with featured products or a CMS block** are not kept by Magento's page cache or Varnish, because they can show prices. If your CDN keeps answers from `/graphql` by a rule of its own, leave these out.
+- **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them. Such a copy shows while **Enable Mega Menu** is No too.
+- **A menu template of another name** that your theme gives Hyvä's menu blocks, `topmenu_desktop` or `topmenu_mobile`, has to be named in the theme's `Magento_Theme/layout/hyva_default.xml`. One named in `default.xml` is not used, also while **Enable Mega Menu** is No.
+- **A category's mega menu entry saved for All Store Views** starts to show on every store view where the category has no entry of its own. The README of the core module says how to find them, and what else changes in the database.
+
+**Then update all the mega menu packages in one step:**
+
+```bash
+composer update "bluefairy/*mega-menu*"
+```
+
+The packages refuse each other's older releases. If one of them cannot be updated, for example because of the version of
+Hyvä's theme module, Composer keeps the installed versions of all of them.
+
+After that, follow the installation steps from *Run setup and compile* on. The step that rebuilds your theme's CSS is needed
+after this update: the menu's styles have changed.
 
 ---
 
@@ -70,10 +163,10 @@ php bin/magento module:status BlueFairy_MegaMenuHyva
 On hover over a category with mega menu enabled:
 
 1. **Panel Fetch**: Fires the `megaMenuPanel` GraphQL query to load dynamic panel content.
-2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController).
+2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController), then the panel, or plain links to the subcategories.
 3. **Panel Render**: Displays the panel with its columns of child links and the featured image, CMS block or product list.
-4. **Panel Alignment**: Automatically switches to right-aligned positioning if the panel would overflow the viewport.
-5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch).
+4. **Panel Alignment**: Opens at the item's left edge and moves as far to the left as it takes to stay inside the window, also after the window is resized. A panel longer than the window scrolls.
+5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch), and only when the pointer stays on the item for 0.12 seconds, so that one crossing the bar opens nothing. A click or a key opens at once. The pointer closes only a panel it opened: one opened with a click or a key, or with the keyboard focus inside, stays until Escape, a click outside or another item.
 6. **Panel Cache**: Caches loaded panels in memory for 5 minutes (per-item TTL) to avoid redundant queries.
 7. **One toggle per item, with its chevron**: An item with a panel or child links is a single button - its name and a chevron
    (pointing down when closed, turned up when open) - that opens the panel with Enter, Space or a click, and fetches its content
@@ -84,9 +177,9 @@ On hover over a category with mega menu enabled:
 
 On mobile (screens smaller than `lg` breakpoint):
 
-1. **Accordion Toggle**: Tap to open/close the submenu for a category with children.
-2. **Chevron Animation**: Chevron icon rotates to indicate open/closed state.
-3. **Featured Banner**: If the category has a featured image, it displays at the top of the submenu.
+1. **Submenus**: Tapping a category with children slides its submenu over the menu. One submenu is open at a time.
+2. **Chevrons**: A chevron points right on a category with children, and left on the button that goes back. It does not turn.
+3. **Featured Banner**: If the category has a featured image and *Show on Mobile* allows it, it displays in the submenu, under **See all <Category>**.
 4. **Keyboard Support**: Pressing Escape closes the submenu; focus management maintains accessibility.
 5. **Inert Management**: Non-active menu items become inert while a submenu is open.
 6. **Back Navigation**: A back button with chevron returns to the main menu.
@@ -101,28 +194,29 @@ tree these templates already print, so the templates needed no change for them.
 
 ### Alpine.js Components
 
-The module registers two Alpine data objects:
+The module registers five Alpine data objects:
 
-- **`megaMenuDesktop`**: Parent component managing panel cache, GraphQL fetches, error handling, and panel alignment.
-- **`megaMenuDesktopItem`**: Child component (per menu item) handling individual hover state, open/close toggle, and page navigation cleanup.
+- **`megaMenuDesktop`**: Parent component of the desktop menu managing the panel cache, GraphQL fetches and error handling.
+- **`megaMenuDesktopItem`**: Child component (per menu item) handling individual hover state, open/close toggle, panel alignment, and closing its panel on page return.
+- **`megaMenuDesktopPanel`**: The content of a loaded panel: its links, their labels and URLs, and the featured image, CMS block or products.
 - **`megaMenuMobile`**: Mobile menu component managing drawer state and submenu coordination.
-- **`megaMenuMobileSubMenu`**: Mobile submenu component handling accordion open/close and inert attribute toggling.
+- **`megaMenuMobileSubMenu`**: Mobile submenu component that opens and closes one submenu and makes the other items inert meanwhile.
 
 ### Page Navigation Cleanup
 
-When a user navigates back to a page (via browser back button), the `@pageshow.window` event with `event.persisted` check triggers panel cache reset and menu state cleanup. This ensures a fresh menu state on page return.
+When the browser's back button restores a page from the back-forward cache (`@pageshow.window` with `event.persisted`), an open desktop panel and the phone menu are closed. Loaded panels stay in the panel cache.
 
 ### Strict CSP
 
 The menus support Hyvä's strict CSP mode (`Hyva/default-csp`, no `unsafe-inline` or `unsafe-eval` scripts). Both
 menu templates register their inline scripts with Hyvä's CSP helper (`HyvaCsp::registerInlineScript()`), and every
-Alpine.js attribute names a property or a method, as the Alpine CSP build requires. This module turns off the block
-cache of the menus' parent block, `topmenu_generic` (`view/frontend/layout/hyva_default.xml`), because a cached copy
-would carry the nonce of an earlier request.
+Alpine.js attribute names a property or a method, as the Alpine CSP build requires. While the mega menu is on, this
+module turns off the block cache of the menus' parent block, `topmenu_generic`
+(`view/frontend/layout/hyva_default.xml`), because a cached copy would carry the nonce of an earlier request.
 
 ### Cache Invalidation
 
-Per-item cache tags are set automatically by the core `Navigation` ViewModel. The Hyva templates read these identities and apply them to the block, ensuring fine-grained full-page cache (FPC) invalidation when a mega menu item is updated in the admin. Since this release the identities include the `bluefairy_megamenu` sentinel, which creating or deleting a menu row or child override, enabling a row, moving it to another store view and any CMS Page / Custom Link row save purge, so a new menu row (a CMS Page or Custom Link item, a newly enriched category) shows at once (before, it waited for the header blocks' hour); an edit of a shown row or of a child override purges the row's own tag, which the header carries; a linked CMS page's save purges the header too (`cms_p_<id>`). Label colours, font sizes, border radii and admin-entered URLs are printed through the core module's rules (`LabelStyle`, `SafeUrl`): the same values are accepted on Hyvä and Luma.
+The core `Navigation` ViewModel gives the menu's cache tags. The templates take it from Hyvä's `ViewModelRegistry`, which adds the tags to the page's `X-Magento-Tags` header, so a menu change in the admin renews the cached pages that show the menu. With Varnish the menu is a fragment of its own (ESI), and the fragment carries the tags instead of the page; this needs Magento's *Blocks HTML output* cache type to be on, as it is by default. Since this release the identities include the `bluefairy_megamenu` sentinel, which creating or deleting a menu row or child override, enabling a row, moving it to another store view and any CMS Page / Custom Link row save purge, so a new menu row (a CMS Page or Custom Link item, a newly enriched category) shows at once (before, it waited for the header blocks' hour); an edit of a shown row or of a child override purges the row's own tag, which the header carries; a linked CMS page's save purges the header too (`cms_p_<id>`). Label colours, font sizes, border radii and admin-entered URLs are printed through the core module's rules (`LabelStyle`, `SafeUrl`): the same values are accepted on Hyvä and Luma.
 
 ---
 
@@ -130,14 +224,14 @@ Per-item cache tags are set automatically by the core `Navigation` ViewModel. Th
 
 Configuration is managed in the core **BlueFairy_MegaMenu** module. Navigate to:
 
-**Stores → Configuration → BlueFairy → Mega Menu**
+**Stores → Configuration → BlueFairy Extensions → Mega Menu**
 
 ### General
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| Enable Mega Menu | Yes/No | No | Master switch — if disabled, mega menu enrichment is not applied. |
-| Enable Debug Logging | Yes/No | No | Logs GraphQL queries, panel fetches, cache hits/misses, and errors to `var/log/debug.log`. |
+| Enable Mega Menu | Yes/No | No | Master switch, per store view. With No, the storefront shows Hyvä's own menu. Flush the cache after a change. |
+| Enable Debug Logging | Yes/No | No | Writes to `var/log/debug.log` which cache tags the GraphQL companion purged after a menu item or a CMS block was saved, and what became of the Mega Menu section when a category was saved. The storefront menu and the panel queries write nothing there. In production mode Magento writes no `debug.log` until you run `bin/magento setup:config:set --enable-debug-logging=true`. |
 
 For per-category configuration and child overrides, see the core extension's own README, shipped in `bluefairy/module-mega-menu`.
 
@@ -150,9 +244,11 @@ The Hyva companion provides two templates:
 | Template | Location | Purpose |
 |----------|----------|---------|
 | `desktop.phtml` | `view/frontend/templates/html/header/menu/` | Desktop mega menu with hover-activated panels |
-| `mobile.phtml` | `view/frontend/templates/html/header/menu/` | Mobile accordion menu with featured banner support |
+| `mobile.phtml` | `view/frontend/templates/html/header/menu/` | Phone menu with sliding submenus and the featured banner |
 
 Both templates use the core `Navigation` ViewModel (scoped only to the menu block, injected by this module's `hyva_default.xml`) to enrich navigation data with mega menu configuration.
+
+A theme that needs another menu in one of the two blocks can name its template in its own `Magento_Theme/layout/hyva_default.xml`, for example `<referenceBlock name="topmenu_mobile" template="Magento_Theme::html/header/menu/mobile.phtml"/>`. The theme's choice wins, as in earlier versions. It has to be that file: a template named in the theme's `default.xml`, or in the layout file of one page, is not used, also while the mega menu is off.
 
 ---
 
@@ -163,28 +259,13 @@ The desktop component uses the `megaMenuPanel` GraphQL query (provided by `BlueF
 ```graphql
 query MegaMenuPanel($categoryId: Int!) {
   megaMenuPanel(category_id: $categoryId) {
-    category_id
-    column_count
     columns {
       items {
         id
         name
         url
-        level
-        sort_order
-        is_enabled
-        label { text color icon }
-        has_panel
-        children {
-          id
-          name
-          url
-          level
-          sort_order
-          is_enabled
-          label { text color icon }
-          has_panel
-        }
+        label { text color }
+        children { id name url }
       }
     }
     featured {
@@ -200,10 +281,12 @@ query MegaMenuPanel($categoryId: Int!) {
 
 **Query Behavior:**
 
-- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
+- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links). For 15 seconds the menu does not ask for that panel again; the first opening after that does.
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu, which is there only when **BlueFairy_MegaMenuGraphQl** is enabled), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
-- **URL Sanitization**: All URLs are validated to begin with `http://` or `https://` to block `javascript:` injection via malicious GraphQL responses.
-- **CMS Block HTML Sanitization**: Inline event handlers (`onerror`, `onclick`, etc.) are stripped from CMS block content before rendering via `x-html`. Note: Alpine does not execute `<script>` tags injected via `x-html`, but `on*` attributes will fire.
+- **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
+- **CMS Block HTML Sanitization**: Before Alpine inserts a CMS block, `sanitizeCmsHtml()` removes the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`; every attribute whose name starts with `on`, and `srcdoc`; and the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value starts with `javascript:`, `data:` or `vbscript:`. Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of defence: let only people you trust edit CMS blocks.
 
 ---
 
@@ -222,7 +305,7 @@ panelCacheTimes: {
 
 **TTL**: 5 minutes per item. Stale entries are evicted on next access rather than via a timer.
 
-**Page Navigation Reset**: When `@pageshow.window` fires with `event.persisted = true` (user navigates back), the panel cache is cleared and the menu is closed.
+**Page Navigation Reset**: When `@pageshow.window` fires with `event.persisted = true` (user navigates back), the menu is closed. The panel cache is kept, and its entries expire after 5 minutes as usual.
 
 ---
 
@@ -243,26 +326,26 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Panel not appearing on hover (desktop)**
 
-- Confirm **Stores → Configuration → BlueFairy → Mega Menu → Enable Mega Menu** is set to Yes.
+- Confirm **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Mega Menu** is set to Yes.
 - Verify **BlueFairy_MegaMenuGraphQl** is enabled and compiled: `php bin/magento module:status BlueFairy_MegaMenuGraphQl`.
-- Check browser console (F12 → Console) for GraphQL errors: `[MegaMenu] panel fetch failed...`.
-- Enable debug logging: **Stores → Configuration → BlueFairy → Mega Menu → Enable Debug Logging** and check `var/log/debug.log` for GraphQL endpoint failures.
-- Confirm the category is configured with mega menu enabled: **Catalog → Categories → [category] → Mega Menu → Is Enabled = Yes**.
+- Look at the browser console (F12 → Console) for `[MegaMenu] panel fetch failed`. It appears only when the request fails on the network or the answer is not JSON. A GraphQL error or a timeout writes nothing there.
+- Look for a GraphQL error in the answer of the `/graphql` request, in the Network tab: an `errors` entry, or `megaMenuPanel: null`, makes the menu show plain links. *Enable Debug Logging* does not log these requests.
+- Confirm that **Catalog → Categories → [category] → Mega Menu → Enable Mega Menu** is on, for the store view you look at.
 - Hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R) and check the Network tab to see if the `/graphql` request is being sent and what status it returns.
 
-**Mobile accordion not expanding**
+**A submenu of the phone menu does not open**
 
 - Confirm you are on a mobile screen (< `lg` breakpoint, typically < 1024px width).
 - Check the browser console for JavaScript errors — the Alpine.js component may have failed to initialize.
 - Verify Hyva theme Alpine.js is loaded (check Network tab for `alpine.js` file).
 - Try clearing the browser cache and reloading.
 
-**Skeleton shows but panel never loads**
+**Skeleton shows for 8 seconds, then plain links**
 
-- The GraphQL query took longer than 8 seconds and was abandoned (it is tried again when the panel next opens). Check server-side PHP/MySQL performance.
+- The GraphQL query took longer than 8 seconds and was abandoned. It is tried again when the panel opens 15 seconds later or more. Check server-side PHP/MySQL performance.
 - Confirm the GraphQL endpoint is responding: use Postman or the browser Network tab to test `/graphql` directly.
-- Check `var/log/system.log` and `var/log/debug.log` for database or GraphQL resolver errors.
-- If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited.
+- Check `var/log/system.log` and `var/log/exception.log` for database or GraphQL resolver errors.
+- If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited, and that it accepts GET requests.
 
 **Featured image not displaying**
 
@@ -270,7 +353,11 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Verify the directory exists and is readable: `ls -la pub/media/bluefairy/megamenu/`.
 - Ensure the Hyva companion module (**BlueFairy_MegaMenuHyva**) is enabled and compiled.
 - Hard-refresh the browser to bypass cached HTML.
-- On mobile, the featured image is only shown in the submenu if Featured Type is set to 'Image' in the category configuration.
+- On mobile, the featured image shows in the submenu only if *Featured Content Type* is Image and *Show on Mobile* allows it.
+
+**An open panel lies under the page content**
+
+- A theme that pins the outer header (`position: sticky` or `fixed`) has to give it a layer above the page content (`z-index`), as Hyvä's own header has.
 
 **A panel left open after going back**
 
@@ -278,48 +365,61 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Fallback links showing instead of mega menu panel**
 
-- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error). A timed-out request shows the skeleton instead.
-- Check the browser console for the `[MegaMenu] panel fetch failed` error message and any logged exception details.
-- Verify the GraphQL endpoint is responsive and returning valid data.
-- Inspect the GraphQL request/response in the Network tab: look for `data.errors` or missing `data.data.megaMenuPanel`.
+- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error) or has no answer after 8 seconds. The menu asks again when the panel opens 15 seconds later or more.
+- Without **BlueFairy_MegaMenuGraphQl** the panels always show these links, and the menu sends no request.
+- Open the answer of the `/graphql` request in the Network tab. An `errors` entry is a GraphQL error; `megaMenuPanel: null` means there is no panel for this category. Neither writes to the browser console.
+- `[MegaMenu] panel fetch failed` in the browser console means a network error, or an answer that is not JSON, such as an error page of the server or a firewall.
 
 **CMS block content not rendering**
 
 - Confirm the CMS block ID is valid and the block is enabled: **Content → Blocks → [block] → Enable Block = Yes**.
-- CMS block HTML is sanitized to remove `on*` event handlers before rendering. If your block contains event handlers, they will be stripped.
-- Alpine's `x-html` directive does not execute `<script>` tags; only server-side PHP or Magento block rendering will execute scripts.
-- If the block contains dynamic Magento directives (e.g. `{{block type="Magento\Cms\Block\Widget\Block"}}` in the content), they will NOT be parsed — the CMS block content is returned as-is from the GraphQL resolver.
+- Parts of the block are removed in the browser, scripts, `<style>` elements, frames and SVG drawings among them. The full list is under *GraphQL Query*, "CMS Block HTML Sanitization". A block or widget that needs its own script does not work in a panel.
+- Directives in the block, such as `{{widget ...}}` or `{{media url=...}}`, are rendered on the server through Magento's CMS filter before the panel is sent. If that fails, for example because of an error in a widget, the panel shows no block.
 
 **Menu not respecting category sort order**
 
-- The menu respects both the category's native `position` attribute and the mega menu item's custom `sort_order` field.
-- If a mega menu item has a custom `sort_order` set, it overrides the category position. Set `sort_order` to NULL in the admin to use the category position.
-- Clear the full-page cache after changing sort order: `php bin/magento cache:flush`.
+- Categories stand in the order they have under **Catalog → Categories**. A *Sort Order* on the Menu Items form does not move them.
+- *Sort Order* orders the CMS Page and Custom Link items among themselves. They come after the categories.
+- If the old order still shows, flush the caches: `php bin/magento cache:flush`.
 
 ---
 
 ## Disabling or Uninstalling
 
-### Disable (keeps database tables and all configuration data)
+### Disable this companion
 
 ```bash
+# Leave out BlueFairy_MegaMenuGraphQl if something else, such as a headless storefront, uses its queries
 php bin/magento module:disable BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-When disabled, the Hyva templates still render but fall back to plain child links (no mega menu panels or styling).
+This companion stores nothing in the database, and neither does the GraphQL companion. Without this companion the storefront shows Hyvä's own menu. If you disable only `BlueFairy_MegaMenuGraphQl`, the desktop panels show plain links to the subcategories instead of their content.
 
-### Uninstall (removes module code; this companion has no tables)
+> **Do not add `BlueFairy_MegaMenu` to this command.** The next `setup:upgrade` that runs while the core module is
+> disabled deletes its tables, `bluefairy_megamenu_item` and `bluefairy_megamenu_child_override`, with the whole mega
+> menu setup in them. Enabling it again afterwards brings back empty tables. If you have to disable the core module,
+> take a database backup first.
+
+To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. The storefront then shows Hyvä's own menu, or your theme's copy of Hyvä's `desktop.phtml` and `mobile.phtml`, on desktop and phone. A store view with a value of its own keeps it: set it there too.
+
+### Uninstall (removes this companion, not the core module's data)
 
 ```bash
 php bin/magento module:uninstall BlueFairy_MegaMenuHyva
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-This Hyva companion ships no database tables of its own, so uninstalling it removes only its code. The mega menu enrichment data lives in the core module's tables; to drop those, uninstall the core module with the `--remove-data` flag:
+This companion has no database tables, so uninstalling it removes only its code. The mega menu data is in the core module's tables.
+
+To delete that data too, uninstall the core module. **This deletes the whole mega menu setup for good, so take a database backup first.** Magento refuses while the GraphQL companion is installed, so name it in the same command:
 
 ```bash
-php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu
+# Leave out BlueFairy_MegaMenuGraphQl if you did not install it
+php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
