@@ -390,7 +390,7 @@ The panel's links are ordinary links in the page's tab order; there is no focus 
 - **Tab** from the panel's last link moves on to the next item of the menu bar; the panel stays open until
   Escape, a click outside the item or the opening of another item
 - The link to the page that is open carries `aria-current="page"`, and so does the button of an item whose own category
-  page is open
+  page is open. A link with a query or an anchor of its own carries it only when the whole address is open
 - The menu bar is a `<nav>` labelled "Main menu"; the panel is a plain region of the page - no `role`,
   no `aria-modal`
 - The phone menu is a dialog labelled "Main menu"

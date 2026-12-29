@@ -16,7 +16,8 @@ const html = readFileSync(TEMPLATE, 'utf8');
 // What the script asks the browser for; a test sets what it needs.
 const browser = {
     fetch: () => Promise.reject(new Error('no answer set')),
-    clientWidth: 1280
+    clientWidth: 1280,
+    location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
@@ -46,7 +47,7 @@ function loadComponents() {
         window: {
             matchMedia: () => ({ matches: true }),
             innerHeight: 700,
-            location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
+            location: browser.location
         },
         document: {
             documentElement: {
@@ -438,12 +439,35 @@ test('Featured type Image without a picture leaves no column', async () => {
     assert.equal(r.panelCache[8].featured.image_url, '/media/a.png');
 });
 
-test('links to the open page are marked, whatever their query, anchor or trailing slash', () => {
+/** Whether a link is marked while the page at this address is open. */
+function isMarked(url, address) {
+    const { href } = browser.location;
+    browser.location.href = `https://shop.example${address}`;
+    try {
+        return started('/graphql/').isCurrentUrl(url);
+    } finally {
+        browser.location.href = href;
+    }
+}
+
+test('a link with a query or an anchor of its own is the open page only when the whole address is', () => {
+    for (const link of ['/en/gear.html?color=red', '/en/gear.html#top', '/en/gear.html?color=red#top']) {
+        assert.equal(isMarked(link, link), true, link);
+        assert.equal(isMarked(`https://shop.example${link}`, link), true, link);
+        for (const page of ['/en/gear.html', '/en/gear.html?p=2', '/en/gear.html?color=blue', '/en/men.html?color=red']) {
+            assert.equal(isMarked(link, page), false, `${link} on ${page}`);
+        }
+        assert.equal(isMarked('/en/gear.html', link), true, `the plain link on ${link}`);
+    }
+    assert.equal(isMarked('/en/gear.html/?color=red', '/en/gear.html?color=red'), true, 'a trailing slash');
+});
+
+test('links to the open page are marked, whatever the page has for a query or a trailing slash', () => {
     const r = started('/graphql/');
-    for (const url of ['https://shop.example/en/gear.html', '/en/gear.html/', '/en/gear.html?a=1#top']) {
+    for (const url of ['https://shop.example/en/gear.html', '/en/gear.html/', '/en/gear.html?p=2']) {
         assert.equal(r.isCurrentUrl(url), true, url);
     }
-    for (const url of ['#', '', '/en/gear', '/gear.html', 'https://other.example/en/gear.html']) {
+    for (const url of ['#', '', '/en/gear', '/gear.html', 'https://other.example/en/gear.html', '/en/gear.html?a=1#top']) {
         assert.equal(r.isCurrentUrl(url), false, url);
     }
 

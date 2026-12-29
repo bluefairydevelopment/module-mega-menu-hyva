@@ -480,10 +480,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     .pathname.replace(/\/$/, '');
                 this.markCurrent();
             },
-            // True for a link to the page that is open, whatever its query string or trailing slash.
+            // True for a link to the page that is open. The page's own query, its anchor and a trailing slash do not
+            // matter; a link with a query or an anchor of its own is this page only when the whole address is.
             isCurrentUrl(url) {
-                const bare = (address) => address.split(/[?#]/)[0].replace(/\/$/, '');
-                return bare(url.startsWith('/') ? window.location.origin + url : url) === bare(window.location.href);
+                const parts = (address) => {
+                    const path = address.split(/[?#]/)[0];
+                    return [path.replace(/\/$/, ''), address.slice(path.length)];
+                };
+                const [path, own] = parts(url.startsWith('/') ? window.location.origin + url : url);
+                const [pagePath, pageOwn] = parts(window.location.href);
+                return path === pagePath && (own === '' || own === pageOwn);
             },
             // aria-current for the links of the page, and for the button of an item whose own page is open.
             markCurrent() {

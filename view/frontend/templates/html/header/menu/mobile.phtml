@@ -250,13 +250,22 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
             isOpen: false,
             isSubMenuOpen: false,
             init() {
-                const normalise = href => href.split('?')[0].split('#')[0].replace(/\/$/, '');
-                const current = normalise(`${window.location.origin}${window.location.pathname}`);
                 Array.from(this.$root.querySelectorAll('a')).forEach(link => {
-                    if (normalise(link.href) === current) {
+                    if (this.isCurrentUrl(link.href)) {
                         link.setAttribute('aria-current', 'page');
                     }
                 });
+            },
+            // True for a link to the page that is open. The page's own query, its anchor and a trailing slash do not
+            // matter; a link with a query or an anchor of its own is this page only when the whole address is.
+            isCurrentUrl(url) {
+                const parts = (address) => {
+                    const path = address.split(/[?#]/)[0];
+                    return [path.replace(/\/$/, ''), address.slice(path.length)];
+                };
+                const [path, own] = parts(url.startsWith('/') ? window.location.origin + url : url);
+                const [pagePath, pageOwn] = parts(window.location.href);
+                return path === pagePath && (own === '' || own === pageOwn);
             },
             open() {
                 this.isOpen = true;
