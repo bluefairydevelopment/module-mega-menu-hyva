@@ -138,7 +138,7 @@ An *Image* panel shows a picture beside the links, as wide as the rest of the pa
 
 ### 2.3 Featured CMS Block
 
-A *CMS Block* panel renders an active CMS block across the panel's width.
+A *CMS Block* panel renders an active CMS block above the links, across the panel's width.
 
 ![Desktop panel with featured CMS block](docs/images/desktop-panel-featured-cms-block.png)
 
@@ -146,10 +146,14 @@ A *CMS Block* panel renders an active CMS block across the panel's width.
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
 - The server renders it through Magento's CMS filter (widgets, variables and other directives resolve), drops PageBuilder `<style>` blocks and
   decodes PageBuilder HTML wrappers.
-- In the browser, `sanitizeCmsHtml()` parses it into an inert document and removes `script`, `style`, `iframe`,
-  `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed`
-  and `noframes` elements, every `on*` and `srcdoc` attribute, and `javascript:`/`data:`/`vbscript:` URLs before
-  Alpine inserts it.
+- In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
+  - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
+    `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
+  - every attribute whose name starts with `on`, and `srcdoc`;
+  - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
+    starts with `javascript:`, `data:` or `vbscript:`.
+- Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
+  defence: let only people you trust edit CMS blocks.
 
 ---
 
@@ -183,9 +187,9 @@ A label badge can be applied to a top-level category to display a small label be
 
 | Property | Values | Default | Effect |
 |----------|--------|---------|--------|
-| Label Badge Text | Free text | (empty) | The text displayed in the badge. Leave blank to hide the badge. |
-| Label Badge Color | Text: `#rgb` or `#rrggbb` | (empty) | The background colour. Anything else - RGB, a colour name - falls back to the default blue (`#2563eb`). |
-| Label Badge Icon | None, Star, Flame, New, Sale, Hot | None | Optional icon inside the badge (Menu Items form), drawn from Hyvä's Lucide set: star, flame, sparkles (New), badge-percent (Sale), flame-kindling (Hot) - the same glyphs the Luma menu shows. A name Lucide cannot draw shows the badge without an icon (logged as a warning). |
+| Label (*Label Text* on the Menu Items form) | Free text | (empty) | The text displayed in the badge. Leave blank to hide the badge. |
+| Label Color | Text: `#rgb` or `#rrggbb` | (empty) | The background colour. Anything else - RGB, a colour name - falls back to the default blue (`#2563eb`). |
+| Label Icon | None, Star, Flame, New, Sale, Hot | None | Optional icon inside the badge (Menu Items form), drawn from Hyvä's Lucide set: star, flame, sparkles (New), badge-percent (Sale), flame-kindling (Hot) - the same glyphs the Luma menu shows. A name Lucide cannot draw shows the badge without an icon (logged as a warning). |
 
 ---
 
@@ -200,9 +204,9 @@ When the user hovers over a category and the panel is loading from GraphQL, a sk
 ![Desktop skeleton loading state](docs/images/desktop-skeleton-loading.png)
 
 **Skeleton behaviour:**
-- Pulsing placeholder columns appear while the GraphQL query is in-flight
-- The skeleton mimics the shape of the final column tree (height, column count, text widths)
-- The skeleton fades out and is replaced with the loaded content when the GraphQL response arrives
+- Pulsing placeholder bars appear while the GraphQL query is in-flight
+- The skeleton is the same for every panel: two rows of three bars, whatever the panel will show
+- The loaded content takes its place when the GraphQL response arrives
 - The skeleton is only visible during the initial fetch; cached panels load instantly
 - If the query fails (a GraphQL error or a network error), the skeleton is replaced with a fallback (plain child links)
 - A request still running after 8 seconds is abandoned and the skeleton stays; the panel is fetched again the next time it opens
@@ -438,7 +442,7 @@ The component integrates with Magento's GraphQL endpoint to fetch panel data on-
 **Request handling:**
 - An **AbortController** with an **8-second timeout** is created for each request
 - If the request completes within 8 seconds, the response is cached and displayed
-- If it fails (a GraphQL error or a network error), the item shows plain child category links (no featured content); a network error is logged to the browser console as `[MegaMenu] panel fetch failed`
+- If it fails (a GraphQL error or a network error), the item shows plain child category links (no featured content); a network error, or an answer that is not JSON, is logged to the browser console as `[MegaMenu] panel fetch failed`; a GraphQL error is not, and shows only in the answer of the request (browser developer tools, Network tab)
 - If it times out, it is abandoned without being marked as failed: the skeleton stays, and the next opening fetches again
 
 **Response caching:**
@@ -458,15 +462,15 @@ cached copy would carry the nonce of an earlier request.
 
 ## Configuration & Admin Settings
 
-The mega menu is configured per category in the **Catalog → Categories** admin section. Each category has a dedicated **Mega Menu** tab where you can:
+The mega menu is configured per category in the **Catalog → Categories** admin section. Each category has a **Mega Menu** section where you can:
 
 1. Enable/disable mega menu for the category
 2. Configure featured content type (image, CMS block, products, or none)
 3. Set the number of columns for the category tree layout
-4. Add a label badge (text, color, optional icon)
-5. Select featured image, CMS block, or product collection
+4. Add a label badge (text and color; the optional icon is on the Menu Items form)
+5. Choose the featured image, the CMS block or the products (by ID)
 
-All settings are scoped to the category level and can differ per category.
+Every category has its own settings, for All Store Views or for one store view.
 
 ---
 
@@ -479,7 +483,8 @@ All settings are scoped to the category level and can differ per category.
   settings for each answer, and is not a column of a table. It is true when the entry has a column count or featured
   content; a new entry made on the category form starts with 4 columns
 - Verify GraphQL endpoint is accessible at `/graphql`
-- Check browser console for network errors or timeout messages
+- Look at the `/graphql` request in the Network tab: a GraphQL error is an `errors` entry in its answer. The browser console
+  shows only a network error or an answer that is not JSON; a timeout writes nothing
 
 ### Skeleton State Stuck
 - This indicates a GraphQL request that took longer than 8 seconds and was abandoned. Close and reopen the panel to fetch again.
@@ -523,16 +528,16 @@ All screenshots referenced in this document, with the browser route and viewport
 |------------|-------------|-----------------|
 | `docs/images/desktop-nav-bar-rest.png` | Desktop navigation bar at rest | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport (≥1024 px), no hover |
 | `docs/images/desktop-toggle-see-all.png` | One toggle per item; "See all" first in the panel | A Hyvä storefront's home page - desktop viewport, Tab to a category with a panel and press Enter |
-| `docs/images/desktop-panel-open-hover.png` | Desktop panel opens on hover | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, hover over a top-level category with **Is Enabled = Yes** |
+| `docs/images/desktop-panel-open-hover.png` | Desktop panel opens on hover | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, hover over a top-level category with **Enable Mega Menu** on |
 | `docs/images/desktop-panel-closes-hover.png` | Desktop panel closes on mouse away | Same page — move the mouse away from the open panel: it is gone |
 | `docs/images/desktop-panel-category-columns.png` | The links of a desktop panel, one with its own label | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category that has child categories |
-| `docs/images/desktop-panel-featured-image.png` | Desktop panel with featured image | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Image** and a configured image |
-| `docs/images/desktop-panel-featured-cms-block.png` | Desktop panel with featured CMS block | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = CMS Block** and a configured block |
-| `docs/images/desktop-panel-featured-products.png` | Desktop panel with featured products (the shop shows their prices, which are left out of this picture) | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Products** and featured products selected |
-| `docs/images/desktop-label-badge.png` | Desktop label badge on menu item | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, capture the nav bar with a category that has **Label Text** set |
+| `docs/images/desktop-panel-featured-image.png` | Desktop panel with featured image | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Content Type = Image** and a configured image |
+| `docs/images/desktop-panel-featured-cms-block.png` | Desktop panel with featured CMS block | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Content Type = CMS Block** and a configured block |
+| `docs/images/desktop-panel-featured-products.png` | Desktop panel with featured products (the shop shows their prices, which are left out of this picture) | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Content Type = Products** and featured products selected |
+| `docs/images/desktop-label-badge.png` | Desktop label badge on menu item | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, capture the nav bar with a category that has a **Label** |
 | `docs/images/desktop-skeleton-loading.png` | Desktop skeleton loading state | A Hyvä storefront's home page (`https://<your-store>/`) — throttle network to Slow 3G in DevTools, hover a mega menu category to catch the skeleton before content loads |
 | `docs/images/mobile-accordion-rest.png` | The phone menu with its top-level items | A Hyvä storefront's home page (`https://<your-store>/`) — mobile viewport (below 1024 px), open the mobile menu, capture before tapping any item |
 | `docs/images/mobile-accordion-expanded.png` | The phone menu showing the subcategories of one item | Same mobile route — tap a category with children |
 | `docs/images/mobile-chevron-rotation.png` | An item of the phone menu with its label and its chevron | Same mobile route — a category with children, before it is tapped |
-| `docs/images/mobile-featured-image.png` | The phone menu showing the featured image above the subcategories | Same mobile route — tap a category configured with **Featured Type = Image** to see the image above its subcategories |
+| `docs/images/mobile-featured-image.png` | The phone menu showing the featured image above the subcategories | Same mobile route — tap a category configured with **Featured Content Type = Image** to see the image above its subcategories |
 | `docs/images/mobile-subcategory-stack.png` | The subcategories of an item, one under the other | Same mobile route — tap any category that has child categories to show the vertical subcategory list |

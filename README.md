@@ -260,7 +260,7 @@ query MegaMenuPanel($categoryId: Int!) {
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned, the skeleton stays, and the panel is fetched again the next time it opens. A failed query (a GraphQL error or a network error) shows the fallback (plain child links).
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
-- **CMS Block HTML Sanitization**: Inline event handlers (`onerror`, `onclick`, etc.) are stripped from CMS block content before rendering via `x-html`. Note: Alpine does not execute `<script>` tags injected via `x-html`, but `on*` attributes will fire.
+- **CMS Block HTML Sanitization**: Before Alpine inserts a CMS block, `sanitizeCmsHtml()` removes the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`; every attribute whose name starts with `on`, and `srcdoc`; and the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value starts with `javascript:`, `data:` or `vbscript:`. Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of defence: let only people you trust edit CMS blocks.
 
 ---
 
@@ -302,9 +302,9 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 - Confirm **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Mega Menu** is set to Yes.
 - Verify **BlueFairy_MegaMenuGraphQl** is enabled and compiled: `php bin/magento module:status BlueFairy_MegaMenuGraphQl`.
-- Check browser console (F12 → Console) for GraphQL errors: `[MegaMenu] panel fetch failed...`.
-- Look at the answer of the `/graphql` request in the Network tab: an `errors` entry, or `megaMenuPanel: null`, makes the menu show plain links. *Enable Debug Logging* does not log these requests.
-- Confirm the category is configured with mega menu enabled: **Catalog → Categories → [category] → Mega Menu → Is Enabled = Yes**.
+- Look at the browser console (F12 → Console) for `[MegaMenu] panel fetch failed`. It appears only when the request fails on the network or the answer is not JSON. A GraphQL error or a timeout writes nothing there.
+- Look for a GraphQL error in the answer of the `/graphql` request, in the Network tab: an `errors` entry, or `megaMenuPanel: null`, makes the menu show plain links. *Enable Debug Logging* does not log these requests.
+- Confirm that **Catalog → Categories → [category] → Mega Menu → Enable Mega Menu** is on, for the store view you look at.
 - Hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R) and check the Network tab to see if the `/graphql` request is being sent and what status it returns.
 
 **A submenu of the phone menu does not open**
@@ -318,7 +318,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 - The GraphQL query took longer than 8 seconds and was abandoned (it is tried again when the panel next opens). Check server-side PHP/MySQL performance.
 - Confirm the GraphQL endpoint is responding: use Postman or the browser Network tab to test `/graphql` directly.
-- Check `var/log/system.log` and `var/log/debug.log` for database or GraphQL resolver errors.
+- Check `var/log/system.log` and `var/log/exception.log` for database or GraphQL resolver errors.
 - If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited.
 
 **Featured image not displaying**
@@ -327,7 +327,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - Verify the directory exists and is readable: `ls -la pub/media/bluefairy/megamenu/`.
 - Ensure the Hyva companion module (**BlueFairy_MegaMenuHyva**) is enabled and compiled.
 - Hard-refresh the browser to bypass cached HTML.
-- On mobile, the featured image is only shown in the submenu if Featured Type is set to 'Image' in the category configuration.
+- On mobile, the featured image shows in the submenu only if *Featured Content Type* is Image and *Show on Mobile* allows it.
 
 **A panel left open after going back**
 
@@ -336,22 +336,20 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 **Fallback links showing instead of mega menu panel**
 
 - The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error). A timed-out request shows the skeleton instead.
-- Check the browser console for the `[MegaMenu] panel fetch failed` error message and any logged exception details.
-- Verify the GraphQL endpoint is responsive and returning valid data.
-- Inspect the GraphQL request/response in the Network tab: look for `data.errors` or missing `data.data.megaMenuPanel`.
+- Open the answer of the `/graphql` request in the Network tab. An `errors` entry is a GraphQL error; `megaMenuPanel: null` means there is no panel for this category. Neither writes to the browser console.
+- `[MegaMenu] panel fetch failed` in the browser console means a network error, or an answer that is not JSON, such as an error page of the server or a firewall.
 
 **CMS block content not rendering**
 
 - Confirm the CMS block ID is valid and the block is enabled: **Content → Blocks → [block] → Enable Block = Yes**.
-- CMS block HTML is sanitized to remove `on*` event handlers before rendering. If your block contains event handlers, they will be stripped.
-- Alpine's `x-html` directive does not execute `<script>` tags; only server-side PHP or Magento block rendering will execute scripts.
+- Parts of the block are removed in the browser, scripts, `<style>` elements, frames and SVG drawings among them. The full list is under *GraphQL Query*, "CMS Block HTML Sanitization". A block or widget that needs its own script does not work in a panel.
 - Directives in the block, such as `{{widget ...}}` or `{{media url=...}}`, are rendered on the server through Magento's CMS filter before the panel is sent. If that fails, for example because of an error in a widget, the panel shows no block.
 
 **Menu not respecting category sort order**
 
-- The menu respects both the category's native `position` attribute and the mega menu item's custom `sort_order` field.
-- If a mega menu item has a custom `sort_order` set, it overrides the category position. Set `sort_order` to NULL in the admin to use the category position.
-- Clear the full-page cache after changing sort order: `php bin/magento cache:flush`.
+- Categories stand in the order they have under **Catalog → Categories**. A *Sort Order* on the Menu Items form does not move them.
+- *Sort Order* orders the CMS Page and Custom Link items among themselves. They come after the categories.
+- If the old order still shows, flush the caches: `php bin/magento cache:flush`.
 
 ---
 
