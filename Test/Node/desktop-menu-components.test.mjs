@@ -259,8 +259,19 @@ test('Escape closes a hovered panel with the focus elsewhere, and leaves the foc
     const { it } = item(root(), 5);
     let stopped = 0;
     let focused = 0;
-    const event = { stopPropagation: () => { stopped += 1; } };
-    it.$el = { contains: () => false, querySelector: () => ({ focus: () => { focused += 1; } }) };
+    const event = {
+        stopPropagation: () => {
+            stopped += 1;
+        }
+    };
+    it.$el = {
+        contains: () => false,
+        querySelector: () => ({
+            focus: () => {
+                focused += 1;
+            }
+        })
+    };
     it.escape(event);
     assert.equal(stopped, 0, 'an Escape with nothing open must reach the page');
     it.hoverOpen();
