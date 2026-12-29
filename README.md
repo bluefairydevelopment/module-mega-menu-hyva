@@ -26,35 +26,91 @@ identities.
 
 ## Installation
 
-### 1. Install the core and Hyva companion modules
+### 1. Add the Private Packagist repository for the paid packages
+
+This companion is free and open source, published on public Packagist. It needs no repository
+configuration and no credentials of its own.
+
+The core module it extends, `bluefairy/module-mega-menu`, and the GraphQL companion are paid packages
+distributed through Private Packagist. They are not on public Packagist, so `composer require` cannot
+find them until the repository and your credentials are configured. If the core module is already
+installed, this is done: go on with step 2. Otherwise run this first, in your Magento project root:
 
 ```bash
-# Core module (required first)
-composer require bluefairy/module-mega-menu
-
-# Hyva companion
-composer require bluefairy/module-mega-menu-hyva
-
-# GraphQL companion (strongly recommended for dynamic panel loading)
-composer require bluefairy/module-mega-menu-graph-ql
+composer config repositories.bluefairy composer \
+    https://bluefairy.repo.packagist.com/<your-repository-slug>/
+composer config --auth http-basic.bluefairy.repo.packagist.com \
+    <your-username> <your-password>
 ```
 
-### 2. Enable the modules
+`composer config --auth` writes `auth.json` in the project root. If you prefer to create it by
+hand, it takes this shape:
+
+```json
+{
+    "http-basic": {
+        "bluefairy.repo.packagist.com": {
+            "username": "<your-username>",
+            "password": "<your-password>"
+        }
+    }
+}
+```
+
+The credentials email sent with your purchase gives your repository address, which ends in your
+slug, and your username. Your password is your licence token: the email either contains it or links
+to the page where you can copy it.
+
+### 2. Require the packages
+
+```bash
+# Core module (paid, from Private Packagist)
+composer require bluefairy/module-mega-menu
+
+# GraphQL companion (paid, from Private Packagist; strongly recommended for dynamic panel loading)
+composer require bluefairy/module-mega-menu-graph-ql
+
+# This Hyva companion (free, from public Packagist)
+composer require bluefairy/module-mega-menu-hyva
+```
+
+### 3. Enable the modules
 
 ```bash
 php bin/magento module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
 ```
 
-### 3. Run setup and compile
+### 4. Run setup and compile
 
 ```bash
 php bin/magento setup:upgrade
 php -d memory_limit=2G bin/magento setup:di:compile
+```
+
+### 5. Rebuild your theme's CSS
+
+Hyvä compiles one stylesheet per theme, from the classes it finds in the registered modules. Until
+yours is rebuilt, the menu has only the classes your theme already uses. Run your theme's build
+command, for example `npm run build`, in the theme's `web/tailwind` directory:
+
+```bash
+php bin/magento hyva:config:generate
+cd app/design/frontend/<Vendor>/<theme>/web/tailwind
+npm run build
+```
+
+### 6. Deploy static content and flush the cache
+
+Deploy after the stylesheet has been rebuilt, never before: in production mode the store serves the
+deployed copy. Back in the Magento project root:
+
+```bash
+# Production mode only
 php bin/magento setup:static-content:deploy
 php bin/magento cache:flush
 ```
 
-### 4. Verify installation
+### 7. Verify installation
 
 ```bash
 php bin/magento module:status BlueFairy_MegaMenuHyva
@@ -300,26 +356,40 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 ## Disabling or Uninstalling
 
-### Disable (keeps database tables and all configuration data)
+### Disable this companion
 
 ```bash
+# Leave out BlueFairy_MegaMenuGraphQl if something else, such as a headless storefront, uses its queries
 php bin/magento module:disable BlueFairy_MegaMenuHyva BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-When disabled, the Hyva templates still render but fall back to plain child links (no mega menu panels or styling).
+This companion stores nothing in the database, and neither does the GraphQL companion. Without this companion the storefront shows Hyvä's own menu. If you disable only `BlueFairy_MegaMenuGraphQl`, the desktop panels show plain links to the subcategories instead of their content.
 
-### Uninstall (removes module code; this companion has no tables)
+> **Do not add `BlueFairy_MegaMenu` to this command.** The next `setup:upgrade` that runs while the core module is
+> disabled deletes its tables, `bluefairy_megamenu_item` and `bluefairy_megamenu_child_override`, with the whole mega
+> menu setup in them. Enabling it again afterwards brings back empty tables. If you have to disable the core module,
+> take a database backup first.
+
+To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. This companion then draws a plain category menu: category names and links to their subcategories, without labels, panels, or CMS Page and Custom Link items.
+
+### Uninstall (removes this companion, not the core module's data)
 
 ```bash
 php bin/magento module:uninstall BlueFairy_MegaMenuHyva
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 
-This Hyva companion ships no database tables of its own, so uninstalling it removes only its code. The mega menu enrichment data lives in the core module's tables; to drop those, uninstall the core module with the `--remove-data` flag:
+This companion has no database tables, so uninstalling it removes only its code. The mega menu data is in the core module's tables.
+
+To delete that data too, uninstall the core module. **This deletes the whole mega menu setup for good, so take a database backup first.** Magento refuses while the GraphQL companion is installed, so name it in the same command:
 
 ```bash
-php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu
+# Leave out BlueFairy_MegaMenuGraphQl if you did not install it
+php bin/magento module:uninstall --remove-data BlueFairy_MegaMenu BlueFairy_MegaMenuGraphQl
+php -d memory_limit=2G bin/magento setup:di:compile
 php bin/magento cache:flush
 ```
 

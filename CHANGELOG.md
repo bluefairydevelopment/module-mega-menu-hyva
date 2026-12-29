@@ -7,6 +7,14 @@
 - The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
 - Comments in the code, and in the page source of the desktop menu, no longer carry our internal ticket numbers.
 
+### Documentation
+
+- The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
+- The installation steps now rebuild the theme stylesheet before static content is deployed.
+- **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
+- The README says what changes on the storefront when this companion is disabled.
+- The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
+
 ### Tests
 
 - **Six checks that left with this package are back, in this repository.** When this package was a
