@@ -106,7 +106,7 @@ The primary panel content is the category's direct children, as links in columns
 the core module (`BlueFairy\MegaMenu\Model\Panel\PanelDataBuilder`) and fetched over the `megaMenuPanel` GraphQL
 query; the settings are the core module's (see `MegaMenu/FEATURES.md`, section 2).
 
-![Desktop panel with category tree columns](docs/images/desktop-panel-category-columns.png)
+![The links of a panel: See all Gear, then the subcategories, one with its own label](docs/images/desktop-panel-category-columns.png)
 
 **Columns:**
 - The column count is the category's menu row's: 2, 3 or 4 from the category form (default 4), 1 to 6 from the
@@ -124,7 +124,7 @@ query; the settings are the core module's (see `MegaMenu/FEATURES.md`, section 2
 
 An *Image* panel shows a picture in a fixed 200 px column beside the links.
 
-![Desktop panel with featured image at top](docs/images/desktop-panel-featured-image.png)
+![Desktop panel with the featured image beside the links](docs/images/desktop-panel-featured-image.png)
 
 **Image behaviour:**
 - The picture is shown from the menu row's *Featured Image URL* (Menu Items form) when one is set and is an
@@ -282,7 +282,7 @@ On mobile screens, the mega menu is transformed into a collapsible accordion nav
 
 The mobile navigation displays all top-level categories in a collapsed accordion state.
 
-![Mobile nav accordion at rest (all collapsed)](docs/images/mobile-accordion-rest.png)
+![The phone menu, opened, with its top-level items](docs/images/mobile-accordion-rest.png)
 
 **Accordion structure:**
 - Each top-level category is an accordion item
@@ -297,7 +297,7 @@ The mobile navigation displays all top-level categories in a collapsed accordion
 
 When the user taps a category name, the accordion item expands to reveal the category's child items.
 
-![Mobile accordion with one item expanded](docs/images/mobile-accordion-expanded.png)
+![The phone menu showing the subcategories of one item](docs/images/mobile-accordion-expanded.png)
 
 **Expansion behaviour:**
 - The accordion item expands smoothly (animated height transition)
@@ -316,7 +316,7 @@ When the user taps a category name, the accordion item expands to reveal the cat
 
 Each accordion item with children displays a chevron icon that rotates to indicate open/closed state.
 
-![Mobile chevron icon rotation detail](docs/images/mobile-chevron-rotation.png)
+![An item of the phone menu with its label and its chevron](docs/images/mobile-chevron-rotation.png)
 
 **Chevron behaviour:**
 - The chevron icon rotates **0° (pointing right)** when the accordion item is collapsed
@@ -331,7 +331,7 @@ Each accordion item with children displays a chevron icon that rotates to indica
 
 When configured, a featured image can also display in the mobile accordion panel. The image is rendered above the list of child categories.
 
-![Mobile accordion with featured image visible](docs/images/mobile-featured-image.png)
+![The phone menu showing the featured image above the subcategories](docs/images/mobile-featured-image.png)
 
 **Mobile image behaviour:**
 - The featured image is rendered as a linked image at the top of the expanded accordion item
@@ -346,7 +346,7 @@ When configured, a featured image can also display in the mobile accordion panel
 
 Child categories are rendered in a vertical stack below the featured content (if any).
 
-![Mobile accordion showing subcategory stack](docs/images/mobile-subcategory-stack.png)
+![The subcategories of an item, one under the other](docs/images/mobile-subcategory-stack.png)
 
 **Stack layout:**
 - Subcategories are indented or styled to show hierarchy
@@ -578,15 +578,15 @@ All screenshots referenced in this document, with the browser route and viewport
 | `docs/images/desktop-nav-bar-rest.png` | Desktop navigation bar at rest | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport (≥1024 px), no hover |
 | `docs/images/desktop-toggle-see-all.png` | One toggle per item; "See all" first in the panel | A Hyvä storefront's home page - desktop viewport, Tab to a category with a panel and press Enter |
 | `docs/images/desktop-panel-open-hover.png` | Desktop panel opens on hover | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, hover over a top-level category with **Is Enabled = Yes** |
-| `docs/images/desktop-panel-closes-hover.png` | Desktop panel closes on mouse away | Same page — move mouse away from the open panel to capture the closing transition |
-| `docs/images/desktop-panel-category-columns.png` | Desktop panel with category tree columns | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category whose **Featured Type = None** and has child categories |
+| `docs/images/desktop-panel-closes-hover.png` | Desktop panel closes on mouse away | Same page — move the mouse away from the open panel: it is gone |
+| `docs/images/desktop-panel-category-columns.png` | The links of a desktop panel, one with its own label | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category that has child categories |
 | `docs/images/desktop-panel-featured-image.png` | Desktop panel with featured image | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Image** and a configured image |
 | `docs/images/desktop-panel-featured-cms-block.png` | Desktop panel with featured CMS block | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = CMS Block** and a configured block |
 | `docs/images/desktop-panel-featured-products.png` | Desktop panel with featured products | A Hyvä storefront's home page (`https://<your-store>/`) — hover a category with **Featured Type = Products** and featured products selected |
 | `docs/images/desktop-label-badge.png` | Desktop label badge on menu item | A Hyvä storefront's home page (`https://<your-store>/`) — desktop viewport, capture the nav bar with a category that has **Label Text** set |
 | `docs/images/desktop-skeleton-loading.png` | Desktop skeleton loading state | A Hyvä storefront's home page (`https://<your-store>/`) — throttle network to Slow 3G in DevTools, hover a mega menu category to catch the skeleton before content loads |
-| `docs/images/mobile-accordion-rest.png` | Mobile nav accordion at rest | A Hyvä storefront's home page (`https://<your-store>/`) — mobile viewport (≤768 px), open the mobile menu, capture before tapping any item |
-| `docs/images/mobile-accordion-expanded.png` | Mobile accordion with one item expanded | Same mobile route — tap a category with children and capture the expanded state |
-| `docs/images/mobile-chevron-rotation.png` | Mobile chevron icon rotation detail | Same mobile route — tap to expand, zoom in on the chevron icon during/after rotation |
-| `docs/images/mobile-featured-image.png` | Mobile accordion with featured image visible | Same mobile route — tap a category configured with **Featured Type = Image** to reveal the image inside the expanded item |
-| `docs/images/mobile-subcategory-stack.png` | Mobile accordion showing subcategory stack | Same mobile route — tap any category that has child categories to show the vertical subcategory list |
+| `docs/images/mobile-accordion-rest.png` | The phone menu with its top-level items | A Hyvä storefront's home page (`https://<your-store>/`) — mobile viewport (≤768 px), open the mobile menu, capture before tapping any item |
+| `docs/images/mobile-accordion-expanded.png` | The phone menu showing the subcategories of one item | Same mobile route — tap a category with children |
+| `docs/images/mobile-chevron-rotation.png` | An item of the phone menu with its label and its chevron | Same mobile route — a category with children, before it is tapped |
+| `docs/images/mobile-featured-image.png` | The phone menu showing the featured image above the subcategories | Same mobile route — tap a category configured with **Featured Type = Image** to reveal the image inside the expanded item |
+| `docs/images/mobile-subcategory-stack.png` | The subcategories of an item, one under the other | Same mobile route — tap any category that has child categories to show the vertical subcategory list |

@@ -14,6 +14,7 @@
 - The installation steps now rebuild the theme stylesheet before static content is deployed.
 - **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
 - The README says what changes on the storefront when this companion is disabled.
+- The features guide says what each picture shows, and names the subcategory columns, the picture beside the links and the chevron of the phone menu as they are.
 - The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
 
 ### Tests
