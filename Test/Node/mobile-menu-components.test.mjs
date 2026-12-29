@@ -37,10 +37,11 @@ function marked(links, page) {
     const found = [];
     const menu = registered.megaMenuMobile();
     menu.$root = {
-        querySelectorAll: () => links.map((link) => ({
-            href: SHOP + link,
-            setAttribute: (name, value) => found.push([link, name, value])
-        }))
+        querySelectorAll: () =>
+            links.map((link) => ({
+                href: SHOP + link,
+                setAttribute: (name, value) => found.push([link, name, value])
+            }))
     };
     menu.init();
     assert.ok(found.every(([, name, value]) => name === 'aria-current' && value === 'page'));

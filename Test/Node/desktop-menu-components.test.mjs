@@ -419,9 +419,10 @@ test('a refused request shows the plain links', async () => {
 });
 
 /** An answer that never comes: the request ends only when it is given up. */
-const never = (url, { signal }) => new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(Object.assign(new Error('given up'), { name: 'AbortError' })));
-});
+const never = (url, { signal }) =>
+    new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('given up'), { name: 'AbortError' })));
+    });
 
 /** An answer with this panel. */
 const answered = (megaMenuPanel) => async () => ({ json: async () => ({ data: { megaMenuPanel } }) });
@@ -436,7 +437,10 @@ test('a panel without an answer shows the plain links after 8 seconds, and the n
             return how(...args);
         };
     };
-    const settled = () => new Promise((resolve) => { setImmediate(resolve); });
+    const settled = () =>
+        new Promise((resolve) => {
+            setImmediate(resolve);
+        });
 
     answer(never);
     it.toggle();
@@ -483,7 +487,12 @@ test('the plain links of an open panel stay when the pointer comes back to it', 
 test('the loading text is there while a panel is on its way, and gone with its answer or without one', async () => {
     const r = started('/graphql/');
     assert.equal(r.loadingMessage(), '');
-    for (const answer of [answered({ columns: [], featured: null }), async () => { throw new TypeError('offline'); }]) {
+    for (const answer of [
+        answered({ columns: [], featured: null }),
+        async () => {
+            throw new TypeError('offline');
+        }
+    ]) {
         browser.fetch = answer;
         const request = r.fetchPanel(7);
         assert.equal(r.loadingMessage(), 'Loading');
@@ -528,7 +537,12 @@ test('a link with a query or an anchor of its own is the open page only when the
     for (const link of ['/en/gear.html?color=red', '/en/gear.html#top', '/en/gear.html?color=red#top']) {
         assert.equal(isMarked(link, link), true, link);
         assert.equal(isMarked(`https://shop.example${link}`, link), true, link);
-        for (const page of ['/en/gear.html', '/en/gear.html?p=2', '/en/gear.html?color=blue', '/en/men.html?color=red']) {
+        for (const page of [
+            '/en/gear.html',
+            '/en/gear.html?p=2',
+            '/en/gear.html?color=blue',
+            '/en/men.html?color=red'
+        ]) {
             assert.equal(isMarked(link, page), false, `${link} on ${page}`);
         }
         assert.equal(isMarked('/en/gear.html', link), true, `the plain link on ${link}`);
@@ -541,7 +555,14 @@ test('links to the open page are marked, whatever the page has for a query or a 
     for (const url of ['https://shop.example/en/gear.html', '/en/gear.html/', '/en/gear.html?p=2']) {
         assert.equal(r.isCurrentUrl(url), true, url);
     }
-    for (const url of ['#', '', '/en/gear', '/gear.html', 'https://other.example/en/gear.html', '/en/gear.html?a=1#top']) {
+    for (const url of [
+        '#',
+        '',
+        '/en/gear',
+        '/gear.html',
+        'https://other.example/en/gear.html',
+        '/en/gear.html?a=1#top'
+    ]) {
         assert.equal(r.isCurrentUrl(url), false, url);
     }
 
