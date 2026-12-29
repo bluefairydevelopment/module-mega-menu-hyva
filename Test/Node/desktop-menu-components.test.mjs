@@ -638,6 +638,21 @@ test('links to the open page are marked, whatever the page has for a query or a 
     assert.deepEqual(button, { 'aria-current': 'page' });
 });
 
+test('a plain link that stands in for the panel is marked like the other links', () => {
+    const { it } = item(started('/graphql/'), 7);
+    const current = (href) => {
+        it.$el = { getAttribute: (name) => (name === 'href' ? href : null) };
+        return it.linkCurrent();
+    };
+    assert.equal(current('https://shop.example/en/gear.html'), 'page');
+    assert.equal(current('/en/men.html'), null);
+    assert.equal(current('/en/gear.html?color=red'), null);
+    const fallback = html.split('<template x-if="panelFailed">')[1].split('</template>')[0];
+    const links = fallback.match(/<a\s[\s\S]*?class="/g);
+    assert.equal(links.length, 1, 'control: the one link of the loop');
+    assert.match(links[0], /\s:aria-current="linkCurrent"\s/);
+});
+
 function panelFor(data) {
     const r = root();
     r.panelCache[9] = data;

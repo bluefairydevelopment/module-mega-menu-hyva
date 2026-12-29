@@ -13,7 +13,7 @@
 - Escape closes a panel that hovering opened, wherever the keyboard focus is. A panel opened with a click or a key, or with the keyboard focus inside, no longer closes when the pointer leaves it. One panel is open at a time.
 - The menu bar shows at once, before the page's scripts have started.
 - Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
-- The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current.
+- The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current, also among the plain links that show when a panel cannot load.
 - A link to a part of a page or to a filtered list, such as `/gear.html#sale` or `/gear.html?color=red`, is marked as the open page only there, and no longer on `/gear.html` itself.
 - A panel without an answer after 8 seconds shows the plain links; the grey placeholder stayed. After that, or after a refused request, the menu waits 15 seconds before it asks for that panel again.
 - Without the GraphQL companion the panels show the plain links at once. The menu sent a request that nothing could answer, and showed the grey placeholder until it was refused.

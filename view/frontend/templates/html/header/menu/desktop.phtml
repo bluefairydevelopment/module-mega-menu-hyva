@@ -385,6 +385,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                 <li>
                                                     <a
                                                         href="<?= $escaper->escapeUrl($childLink['url']) ?>"
+                                                        :aria-current="linkCurrent"
                                                         class="flex items-center gap-2 py-2 px-3 hover:bg-gray-100 rounded"
                                                     >
                                                         <span><?= $escaper->escapeHtml($childLink['name']) ?></span>
@@ -744,6 +745,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             panelFailed() {
                 return this.panelItemId > 0 && this.hasPanelError(this.panelItemId);
+            },
+            // For a plain link that stands in for the panel: it was not on the page when markCurrent() ran.
+            linkCurrent() {
+                return this.isCurrentUrl(this.$el.getAttribute('href')) ? 'page' : null;
             },
             showSkeleton() {
                 return this.open && !this.panelLoaded() && !this.panelFailed();
