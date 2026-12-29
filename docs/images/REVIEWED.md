@@ -18,21 +18,21 @@ file's.
 
 | sha256 | file |
 | :--- | :--- |
-| `89c770a98be787cf8a3c8b628567abb2ad246ad939d98374540e855e8ca3eebc` | `desktop-label-badge.png` |
-| `0ff4f9ef9a4a504ea43822908c97d98d5e4c79221c2b61b6959e98b966636708` | `desktop-nav-bar-rest.png` |
-| `35b5ec030b3fea6e2b095ca59c5cebc1c239dcfe201cdde6a7215745394de90c` | `desktop-panel-category-columns.png` |
-| `51d5423c0968741a581dda6f4bf9ef3b7a777c8f9d654afdbaf748ad77e65a61` | `desktop-panel-closes-hover.png` |
-| `c08ff02ea8b8806f80bc7950df7aefd30ba07db7628deea5a9c55cba238eb748` | `desktop-panel-featured-cms-block.png` |
-| `e16897db82863ad4cdc8b8e95edd12d726b46184994767efc9d9bd8a9ec02131` | `desktop-panel-featured-image.png` |
-| `fe3fe5c965257e9d65835d106fea134ff322f7971ba1df969db3aa1955f4787b` | `desktop-panel-featured-products.png` |
-| `75421a07329b0fcf6a2132e94d9c51e2275261fe7e3bbcee7b507e5a9b0809be` | `desktop-panel-open-hover.png` |
-| `25c1e84f9525c82c68741427dda97b9bd7087b5f18de538d70613e6f34629c01` | `desktop-skeleton-loading.png` |
-| `588e16c070e46a13a35735a49774a2a9c3a396f3d77b21cc4cfaa4e3240106e9` | `desktop-toggle-see-all.png` |
+| `3fbeb5c23e61e0edce7ce58f321e7e354da0c9feb953f088163f739903261295` | `desktop-label-badge.png` |
+| `a6dbe18207ad6a4e27c759b4f4e0d6c93159d55109c729a6ff5ef7a0147c66f1` | `desktop-nav-bar-rest.png` |
+| `d9988b8dba93870cb7a1ac30193393d503e098a6504d5df99fe7aeb6225d63ae` | `desktop-panel-category-columns.png` |
+| `6d4ad9b9ce9488aa923ffba3f490a509afd7832acbb498929c448f91cf191f90` | `desktop-panel-closes-hover.png` |
+| `d779bcfd749e02edf3fc8dc02cd7052fcbbdd33a9384c9af6bb02b678de3807e` | `desktop-panel-featured-cms-block.png` |
+| `c06e35f6c3ad194cf316fd6e89cd78f88973ebc43d6d83ed165a566cbe89c417` | `desktop-panel-featured-image.png` |
+| `5aeb6617f57e13c894cfff166ad6f5d77f3fb9cd2f45aa801d6c40049fdd8d69` | `desktop-panel-featured-products.png` |
+| `de4bab267b0a3d258e4707f4c028582226da938f59122a274abd3c51d75cfa82` | `desktop-panel-open-hover.png` |
+| `5625beb59af212f2ef72ca188946ea7a103ef0d20a9665d8f2c7ead4f625d735` | `desktop-skeleton-loading.png` |
+| `2a4f0e7cef87f7235d47f58b6de997e9af9d1a78749ff2480e685ef57434b12b` | `desktop-toggle-see-all.png` |
 | `98ba7a02bf261342ea7c98289c850e6c90f359732a3f43e47a03ec55a88763c8` | `mobile-accordion-expanded.png` |
-| `082fcbb0b5c121b3c289e4fda942114b9e5cbd00743c0d6ad1423310e1e35ff1` | `mobile-accordion-rest.png` |
-| `34b26b898583862744a238325e5fd3fa7f46eae5e61214f2f305a8ad713d2db3` | `mobile-chevron-rotation.png` |
+| `1708620e8d39f84cfce7154bbedd44476e1c01fb4b598c39157284a7a643e136` | `mobile-accordion-rest.png` |
+| `1b316bb5e309fa35a4c2bf8bade70aee2806df3b5bddc7f3116c444faba7a03f` | `mobile-chevron-rotation.png` |
 | `1d7907a1b1feb187cfcd403cfb1d03e09f005ee9c5da174d701595dcbde32b83` | `mobile-featured-image.png` |
 | `74440178a975dd500728bbb3fef2e5bda7fbfb050d44057d3bbd8d94b477c1f2` | `mobile-subcategory-stack.png` |
 
 Last reviewed: 2026-12-29, every picture opened and compared by Claude (Magento Build session), from the
-walkthrough `20261229T125202Z-47c5126`.
+walkthrough `20261229T212843Z-09bcaee` (core `09bcaee`, Hyvä `bb62cc8`).
