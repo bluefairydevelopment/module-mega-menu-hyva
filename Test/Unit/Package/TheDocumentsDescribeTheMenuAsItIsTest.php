@@ -241,6 +241,22 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         }
     }
 
+    /** The browser checks of the Hyvä menu run in Chromium only. */
+    public function testTheListingNamesTheBrowserTheChecksRunIn(): void
+    {
+        $listing = $this->read('docs/MARKETING.txt');
+        self::assertDoesNotMatchRegularExpression('/Firefox|WebKit|Safari/i', $listing);
+        self::assertStringContainsString('in Chromium at desktop and phone size', $listing);
+    }
+
+    /** Without the GraphQL companion the menu works, with plain links in its panels. */
+    public function testTheReadmeEnablesTheMenuWithoutTheGraphQlCompanionToo(): void
+    {
+        $readme = $this->read('README.md');
+        self::assertStringContainsString('- BlueFairy_MegaMenuGraphQl (recommended', $readme);
+        self::assertStringContainsString('module:enable BlueFairy_MegaMenu BlueFairy_MegaMenuHyva ```', $readme);
+    }
+
     public function testTheCaptionOfTheProductsSaysThatThePricesAreLeftOut(): void
     {
         self::assertMatchesRegularExpression(

@@ -18,6 +18,7 @@
 
 ### Changed
 
+- **Hyvä's theme module 1.4.0 or later is required.** The package allowed 1.3.11, but the phone menu needs a dialog that Hyvä first shipped in 1.4.0.
 - **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
 - For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
 - The menu templates' styles changed: rebuild your theme's CSS after the update.
@@ -27,6 +28,7 @@
 
 ### Documentation
 
+- The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
 - The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
 - The installation steps now rebuild the theme stylesheet before static content is deployed.

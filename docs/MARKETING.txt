@@ -11,8 +11,8 @@ GraphQL with zero page reload, skeleton loading states, and automatic fallback t
 the query fails. Desktop panels offer columns of child links (1 to 6) and a
 featured image, CMS block or hand-picked products; on a phone, tapping a category slides its subcategories over
 the menu, with a button to go back and Escape key support. Built entirely with Alpine.js and Tailwind CSS — no jQuery, no RequireJS — it ships
-with unit and integration suites run on Magento 2.4.9 and 2.4.8 and a Playwright suite run in Chromium,
-Firefox and WebKit, switchable debug logging, and per-store-view configuration.
+with unit and integration suites run on Magento 2.4.9 and 2.4.8 and a Playwright suite run in Chromium at desktop
+and phone size, switchable debug logging, and per-store-view configuration.
 
 
 HTML LONG DESCRIPTION
@@ -86,8 +86,8 @@ HTML LONG DESCRIPTION
       </li>
     </ul>
     <p>
-      The panel is as wide as its content (at least 40rem) and moves to the right-hand edge when it
-      would overflow the viewport.
+      The panel is as wide as its content (at least 40rem) and always stays inside the window; a panel
+      longer than the window scrolls.
     </p>
 
     <h2>Mobile — Sliding Phone Menu</h2>
@@ -187,7 +187,8 @@ HTML LONG DESCRIPTION
         with a <em>See all</em> link to the category page, as on the phone.</li>
       <li><strong>ARIA Attributes</strong> — The menu is a <code>&lt;nav aria-label="Main menu"&gt;</code>; each
         category button carries <code>aria-expanded</code> and <code>aria-controls</code> (the panel, present while
-        closed); decorative icons are <code>aria-hidden</code>.</li>
+        closed); the link of the open page carries <code>aria-current</code>; decorative icons are
+        <code>aria-hidden</code>.</li>
     </ul>
 
     <h2>Tailwind CSS — Hyva Native</h2>
@@ -213,11 +214,9 @@ HTML LONG DESCRIPTION
         the core's rules, and a Hyva store keeps its own tree and cache tags.
       </li>
       <li>
-        <strong>Playwright Tests</strong> — the Hyva storefront on throwaway Magento 2.4.9 and 2.4.8
-        stores: desktop panels (hover, chevron, featured image / CMS block / products, labels), keyboard
-        (Tab, Escape), the phone menu and banner, and the client-side URL / colour / CMS rules, in
-        Chromium, Firefox and WebKit, including the CMS Page and Custom Link menu items on desktop and
-        phone.
+        <strong>Playwright Tests</strong> — the Hyva storefront on a throwaway Magento store, in Chromium at
+        desktop and phone size: desktop panels (hover, featured image / CMS block / products, labels, their
+        place in the window), keyboard (Enter, Tab, Escape), the phone menu, its labels and its banner.
       </li>
     </ul>
 
@@ -293,10 +292,11 @@ HTML LONG DESCRIPTION
     <ul>
       <li>Magento 2.4.8 or 2.4.9</li>
       <li>PHP 8.3, 8.4 or 8.5</li>
-      <li>Hyva Theme (required), theme module 1.3.11 or later. Running Luma instead? You do not need this module: the core
+      <li>Hyva Theme (required), theme module 1.4.0 or later. Running Luma instead? You do not need this module: the core
         BlueFairy_MegaMenu renders the mega menu on Luma by itself.</li>
       <li>BlueFairy_MegaMenu (core module; required)</li>
-      <li>BlueFairy_MegaMenuGraphQl (required for the desktop panels, which load over GraphQL)</li>
+      <li>BlueFairy_MegaMenuGraphQl (recommended: the desktop panels load their content over GraphQL; without it
+        they show plain links)</li>
     </ul>
 
     <h2>Three Composer Packages</h2>

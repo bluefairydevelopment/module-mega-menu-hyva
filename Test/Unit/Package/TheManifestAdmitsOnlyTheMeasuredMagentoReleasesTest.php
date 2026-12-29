@@ -47,6 +47,11 @@ class TheManifestAdmitsOnlyTheMeasuredMagentoReleasesTest extends TestCase
     /** The last version before the measured PHP lines, and the first ones after them. */
     private const PHP_NEVER_RUN = ['8.2.99', '8.6.0', '9.0.0'];
 
+    /** The last Hyvä theme modules before 1.4.0, which has the dialog of the phone menu, and some from there on. */
+    private const HYVA_WITHOUT_THE_DIALOG = ['1.3.11', '1.3.14', '1.3.99'];
+
+    private const HYVA_WITH_THE_DIALOG = ['1.4.0', '1.5.4'];
+
     private static function constraint(string $package): string
     {
         $manifest = json_decode(
@@ -98,6 +103,27 @@ class TheManifestAdmitsOnlyTheMeasuredMagentoReleasesTest extends TestCase
             [],
             self::admitted(self::PHP_NEVER_RUN, 'php'),
             'composer.json admits a PHP line this package was never run on'
+        );
+    }
+
+    public function testOnlyAHyvaThemeModuleWithTheDialogOfThePhoneMenuIsAdmitted(): void
+    {
+        $root = dirname(__DIR__, 3);
+        self::assertStringContainsString(
+            'x-htmldialog=',
+            (string) file_get_contents($root . '/view/frontend/templates/html/header/menu/mobile.phtml'),
+            'the phone menu no longer uses the dialog of 1.4.0'
+        );
+        $package = 'hyva-themes/magento2-theme-module';
+        self::assertSame([], self::admitted(self::HYVA_WITHOUT_THE_DIALOG, $package));
+        self::assertSame(self::HYVA_WITH_THE_DIALOG, self::admitted(self::HYVA_WITH_THE_DIALOG, $package));
+        self::assertStringContainsString(
+            '`' . $package . '` 1.4.0 or later',
+            (string) file_get_contents($root . '/README.md')
+        );
+        self::assertStringContainsString(
+            'theme module 1.4.0 or later',
+            (string) file_get_contents($root . '/docs/MARKETING.txt')
         );
     }
 
