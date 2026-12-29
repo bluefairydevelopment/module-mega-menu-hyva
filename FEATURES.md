@@ -174,7 +174,8 @@ A *Products* panel lists the row's featured products beside the links, two in a 
 - The price is the one Magento's product lists show the shopper, in the current currency: the lowest of the regular
   price, the special price, the catalog price rules and the customer group's tier price for one piece. A tier price for
   a larger quantity is not shown. A configurable product and a bundle show their lowest price, a grouped product that
-  of its cheapest product.
+  of its cheapest product. Where Magento's minimum advertised price (MAP) is on and a product's price is below its
+  advertised one, the product is shown without a price.
 - They come in the same `megaMenuPanel` response as the rest of the panel. If none can be shown, the panel shows
   the links only.
 
