@@ -32,12 +32,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 /**
  * M2MAP-690 on Hyvä: CMS Page and Custom Link menu items render in both header templates
  * (desktop.phtml and mobile.phtml) as plain top-level links after the categories, and a new
- * one shows in the next header even when the header comes from the block cache.
+ * one shows in the next header.
  *
- * The header (Hyvä's topmenu_generic, block-cached for an hour) is tagged with the Navigation
- * view model's identities. A new row's save purges the sentinel and the row's own tag - and
- * until build round 6 the identities carried neither the sentinel nor any link item (there were
- * none), so a new item would have waited for the hour.
+ * The header (Hyvä's topmenu_generic) is tagged with the Navigation view model's identities, the
+ * sentinel among them. A new row's save purges the sentinel and the row's own tag.
  *
  * @magentoAppArea frontend
  * @magentoDbIsolation enabled
@@ -114,50 +112,47 @@ class HyvaLinkItemsTest extends AbstractController
     }
 
     /**
-     * A new Custom Link row shows in the next header rendered from the block cache.
+     * The header is never taken from the block cache: a cached one would carry the CSP nonce of an earlier
+     * request, and the browser would refuse the menu's scripts (view/frontend/layout/hyva_default.xml).
+     * So every change shows in the next header, and the sentinel among its tags lets a new row's save
+     * purge the full page cache.
      *
      * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
      * @magentoCache block_html enabled
      */
-    public function testANewLinkItemShowsInTheNextCachedHeader(): void
+    public function testTheHeaderIsNotBlockCachedAndShowsANewLinkItem(): void
     {
         $links = LinkMenuItems::create();
-        self::assertStringContainsString(LinkMenuItems::CUSTOM_TEXT, $this->headerHtml(), 'precondition: not rendered');
+        self::assertStringContainsString(LinkMenuItems::PAGE_TITLE, $this->headerHtml(), 'precondition: not rendered');
         self::assertContains(
             CacheTag::SENTINEL,
             $this->lastHeaderTags,
-            'the cached header is not tagged with the sentinel a new row\'s save purges; tags: ' . implode(',', $this->lastHeaderTags)
+            'the header is not tagged with the sentinel a new row\'s save purges; tags: ' . implode(',', $this->lastHeaderTags)
+        );
+        self::assertFalse(
+            $this->_objectManager->get(CacheInterface::class)->load($this->lastHeaderCacheKey),
+            'the header is in the block cache'
         );
 
-        $cache = $this->_objectManager->get(CacheInterface::class);
-        $firstKey = $this->lastHeaderCacheKey;
-        self::assertNotFalse($cache->load($firstKey), 'control: the first header was not saved in the block cache');
-
-        // Control: an edit no save event sees stays invisible - the next header is the cache's.
+        // An edit that sends no event cleans no cache: only a header rendered anew shows it.
         $resource = $this->_objectManager->get(ResourceConnection::class);
         $resource->getConnection()->update(
             $resource->getTableName('cms_page'),
             ['title' => 'M690 behind the cache'],
             ['page_id = ?' => (int) $links['page']->getId()]
         );
-        self::assertNotFalse($cache->load($firstKey), 'control: the page edit cleaned the block cache');
-        $cached = $this->headerHtml();
-        self::assertSame($firstKey, $this->lastHeaderCacheKey, 'control: the second header has another cache key');
-        self::assertStringContainsString(LinkMenuItems::PAGE_TITLE, $cached, 'control: the header is not from the block cache');
+        self::assertStringContainsString('M690 behind the cache', $this->headerHtml(), 'the header came from the block cache');
 
         $row = $this->_objectManager->get(MegaMenuItemFactory::class)->create();
         $row->setStoreId(1)->setIsEnabled(true)->setMenuType('custom_link')->setCustomUrl('/m690-blog')
             ->setTitle('M690 Blog')->setSortOrder(3);
-        $key = $this->lastHeaderCacheKey;
-        self::assertNotFalse($cache->load($key), 'control: the header is not in the block cache under ' . $key);
         $this->_objectManager->get(MegaMenuRepositoryInterface::class)->save($row);
-        self::assertFalse($cache->load($key), 'the new row\'s save did not clean the cached header ' . $key);
 
         self::assertStringContainsString('M690 Blog', $this->headerHtml(), 'the new Custom Link item is not in the next header');
     }
 
     /**
-     * Hyvä's cached topmenu_generic (both header menus) from a fresh page layout, as a new request builds it.
+     * Hyvä's topmenu_generic (both header menus) from a fresh page layout, as a new request builds it.
      */
     private function headerHtml(): string
     {
