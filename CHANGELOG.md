@@ -14,6 +14,26 @@
 - The installation steps now rebuild the theme stylesheet before static content is deployed.
 - **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
 - The README says what changes on the storefront when this companion is disabled.
+- Every picture of the features guide is new, taken on an example store.
+- The features guide says what each picture shows.
+- The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
+- The features guide says that a panel's columns stand one under the other, that the category form offers 1 to 6 of them, and that a featured image or products get the rest of the panel's width.
+- The features guide shows the `megaMenuPanel` query the menu sends. The two queries it showed before used a field that does not exist.
+- The README and the features guide are corrected on six points:
+  - Going back to a page closes the menu; it does not empty the panel cache.
+  - The module registers five Alpine objects, not two.
+  - **Enable Debug Logging** logs cache purges and saves of a category's Mega Menu section, not GraphQL queries. In production mode Magento needs a setting of its own for `debug.log`.
+  - Widgets, variables and other directives in a featured CMS block are rendered.
+  - Root-relative URLs are accepted in a panel, as well as `http://` and `https://`.
+  - `has_panel` is a field of the `megaMenu` query, not something to look for in the database.
+- The README said that `on*` attributes in a featured CMS block run. They are removed. The README and the features guide now list everything the menu removes from a block, and say that the rest stays.
+- The troubleshooting steps say where to look when a panel does not load: a GraphQL error is in the answer of the `/graphql` request. The browser console shows only network errors and answers that are not JSON.
+- "Browser Support" in the features guide says which browser our automated tests of the Hyvä menu use. It named browsers they do not run in.
+- A comment in the desktop template said that event handlers in a featured CMS block run. The menu removes them.
+- The documents use the field names of the admin, such as **Enable Mega Menu** and **Featured Content Type**.
+- The README says what orders the menu: categories follow the category tree, and *Sort Order* applies to CMS Page and Custom Link items. It described a setting that does not exist.
+- The features guide describes the loading placeholder as it is, and says that a CMS block stands above the links.
+- The picture of the featured products leaves their prices out, and its caption says so. The shop shows them.
 - The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
 
 ### Tests

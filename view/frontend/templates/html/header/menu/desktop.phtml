@@ -217,9 +217,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                         <!-- CMS block: rendered full-width, outside the column grid.
                                              x-html renders raw HTML from the server-side GraphQL resolver.
                                              Content is admin-controlled (same trust level as server-rendered
-                                             CMS blocks).  Note: Alpine's x-html does NOT execute <script> tags,
-                                             but inline event handlers (onerror, onload) on injected elements
-                                             WILL fire.  Restrict CMS block content to trusted admins only. -->
+                                             CMS blocks).  sanitizeCmsHtml() takes out scripts, inline event
+                                             handlers and script URLs first; style attributes and forms stay.
+                                             Restrict CMS block content to trusted admins only. -->
                                         <template x-if="isCmsBlock">
                                             <div class="megamenu-cms-block" x-html="cmsBlockHtml"></div>
                                         </template>
