@@ -477,8 +477,8 @@ Every category has its own settings, for All Store Views or for one store view.
 - Open the category under **Catalog → Categories** and check that **Enable Mega Menu** is on in its **Mega Menu** section,
   for the store view you look at. A store view with settings of its own does not use those for All Store Views
 - Ask the store for `{ megaMenu { items { name has_panel } } }` at `/graphql`: `has_panel` is worked out from those
-  settings for each answer, and is not a column of a table. It is true when the entry has a column count or featured
-  content; a new entry made on the category form starts with 4 columns
+  settings for each answer, and is not a column of a table. It is true when the category's entry is enabled and
+  the category has subcategories, or its featured picture, CMS block or products can be shown on the store view
 - Verify GraphQL endpoint is accessible at `/graphql`
 - Look at the `/graphql` request in the Network tab: a GraphQL error is an `errors` entry in its answer. The browser console
   shows only a network error or an answer that is not JSON; a timeout writes nothing

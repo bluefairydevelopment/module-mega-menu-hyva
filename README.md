@@ -9,8 +9,7 @@ itself; this module is where the Hyvä dependency lives. It binds the core's nav
 (`BlueFairy\MegaMenu\Api\NavigationSourceInterface`) to Hyvä's own `Navigation` view model
 (`etc/di.xml` → `Model/HyvaNavigationSource.php`), injects the core `Navigation` view model into Hyvä's
 `topmenu_desktop`/`topmenu_mobile` blocks (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
-renderer off Hyvä pages. A Hyvä store upgrading from an earlier release keeps the same templates, markup and cache
-identities.
+renderer off Hyvä pages.
 
 ---
 
@@ -19,8 +18,8 @@ identities.
 - Magento 2.4.8 or 2.4.9 (`magento/framework ~103.0.8`), measured on 2.4.8-p5 and 2.4.9 (unit, static-analysis and integration suites; the browser suite on 2.4.9). The constraint also admits 2.4.8 before -p5, any later 2.4 release on framework 103.0.10 or above (2.4.10 onwards, none released yet), and Adobe Commerce on the same releases; none of these has been run. It refuses 2.4.7 and earlier and any 103.1 framework.
 - PHP 8.3, 8.4 or 8.5 (the unit suites are run on all three; the integration suite on 8.4 - Magento 2.4.8 - and 8.5 - 2.4.9 -, the browser suite on 8.5)
 - Hyva Theme (required), with `hyva-themes/magento2-theme-module` 1.4.0 or later: the phone menu uses its dialog for Alpine.js (`x-htmldialog`), which first shipped in 1.4.0
-- BlueFairy_MegaMenu 2.0 or later (required — released together with this module; update both)
-- BlueFairy_MegaMenuGraphQl (recommended: the desktop panels get their content from it; without it they show plain links to the subcategories)
+- BlueFairy_MegaMenu 2.2 or later (required — released together with this module; update both)
+- BlueFairy_MegaMenuGraphQl (recommended: the desktop panels get their content from it; without it they show plain links to the subcategories). If it is installed, it has to be 2.2 or later
 
 ---
 
@@ -122,6 +121,33 @@ php bin/magento cache:flush
 php bin/magento module:status BlueFairy_MegaMenuHyva
 # Expected: Module is enabled
 ```
+
+---
+
+## Before You Update
+
+For an update from 2.2.0 or earlier to 2.3. Take a database backup, and try the update on a copy of your store first.
+
+**Check these points:**
+
+- **Hyvä's theme module** has to be 1.4.0 or later. Update it first.
+- **Featured CMS blocks** show only on the store views they are assigned to: **Content → Blocks**, field *Store View*.
+- **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**.
+- **GET requests to `/graphql`** have to pass your firewall, proxy or CDN. The menu asked for its panels with POST before. Where GET is refused, the panels show plain links.
+- **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them.
+- **A category's mega menu entry saved for All Store Views** starts to show on every store view where the category has no entry of its own. The README of the core module says how to find them, and what else changes in the database.
+
+**Then update all the mega menu packages in one step:**
+
+```bash
+composer update "bluefairy/*mega-menu*"
+```
+
+The packages refuse each other's older releases. If one of them cannot be updated, for example because of the version of
+Hyvä's theme module, Composer keeps the installed versions of all of them.
+
+After that, follow the installation steps from *Run setup and compile* on. The step that rebuilds your theme's CSS is needed
+after this update: the menu's styles have changed.
 
 ---
 

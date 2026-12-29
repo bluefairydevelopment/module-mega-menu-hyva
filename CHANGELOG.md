@@ -18,18 +18,20 @@
 
 ### Changed
 
+- **The core module 2.2 or later is required, and the GraphQL companion, if you use it, has to be 2.2 or later.**
+  Update all the mega menu packages together: with an older one, cached panels could show old content.
 - **Hyvä's theme module 1.4.0 or later is required.** The package allowed 1.3.11, but the phone menu needs a dialog that Hyvä first shipped in 1.4.0.
 - **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. A panel with featured products or a CMS block is built for each request, because prices depend on the shopper. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
 - For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
 - An open desktop panel is placed at most once per frame while the page scrolls.
 - A desktop panel opens when the pointer has stayed on its item for a moment (0.12 seconds). A pointer that only crosses the menu bar opens nothing and sends no request. A click or a key opens at once.
 - The menu templates' styles changed: rebuild your theme's CSS after the update.
-
 - The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
 - Comments in the code, and in the page source of the desktop menu, no longer carry our internal ticket numbers.
 
 ### Documentation
 
+- The README has a new section, *Before You Update*: what to check first, and how to update the packages together.
 - The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
 - The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
@@ -39,6 +41,8 @@
 - Every picture of the features guide is new, taken on an example store.
 - The features guide says what each picture shows.
 - The features guide and the README describe the phone menu as it is: the subcategories of an item slide over the menu, one list at a time, and no chevron turns. They described an accordion with a "Multiple Open" setting, which does not exist.
+- The features guide says when `has_panel` is true: a column count alone does not give an item a panel.
+- The README no longer says that an update leaves the templates and the markup as they were.
 - The features guide says that a panel's columns stand one under the other, that the category form offers 1 to 6 of them, and that a featured image or products get the rest of the panel's width.
 - The features guide shows the `megaMenuPanel` query the menu sends. The two queries it showed before used a field that does not exist.
 - The README and the features guide are corrected on six points:
@@ -57,32 +61,6 @@
 - The features guide describes the loading placeholder as it is, and says that a CMS block stands above the links.
 - The picture of the featured products leaves their prices out, and its caption says so. The shop shows them.
 - The command that uninstalls the core module names the GraphQL companion, because Magento refuses it while that one is installed.
-
-### Tests
-
-- **Six checks that left with this package are back, in this repository.** When this package was a
-  package inside the `module-mega-menu` monorepo, six parameterised cases named `MegaMenuHyva` ran
-  against it from the base package's suite. Removing the directory took them with it, and nothing
-  here replaced them - so for a few hours this package shipped a `phpstan.neon.dist`, an
-  `etc/module.xml` and an `etc/di.xml` that nothing checked. The six were identified by name, by
-  diffing the junit case lists of the run before and the run after, rather than by reading the diff.
-  - `StaticAnalysisNeverLoadsTheUnitFrameworkTest` (3 cases): under phpstan the bootstrap must not
-    load Magento's unit-test framework, whose stand-in factories hide every type behind them; the
-    unit run still must; and analysis must refuse a root with no compiled code.
-  - `TheManifestDeclaresEveryMagentoModuleTheCodeUsesTest` (2 cases): every Magento module the
-    shipped code refers to is required in `composer.json`, and every required `magento/module-*`
-    appears in `etc/module.xml`'s `<sequence>`.
-  - `PreferenceBindingsTest` (1 case): the `<preference>` in `etc/di.xml` binds an interface that
-    exists to a class that exists and really is an instance of it.
-- **No dev dependency was added, and none was needed.** `bluefairy/module-mega-menu` is already a
-  hard `require` of this package, so wherever this package is installed the core is in the Magento
-  root's `vendor/` and its interface is autoloadable. Putting it in `require-dev` would have been
-  worse than useless: the core is not on public Packagist, so `composer install` in this public
-  repository would fail outright for anyone without Private Packagist credentials.
-- The monorepo's `PreferenceBindingsTest` prepended an autoloader for sibling packages, because it
-  read uninstalled sibling trees and a copy in `vendor/` would have tested the installed package
-  instead of the tree under test. That hack is deliberately not ported: here the core genuinely is
-  an installed dependency, and the installed copy is exactly what should be checked.
 
 ## 2.2.0 — 2026-11-27
 
