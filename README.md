@@ -19,7 +19,7 @@ menu is off (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma
 - PHP 8.3, 8.4 or 8.5 (the unit suites are run on all three; the integration suite on 8.4 - Magento 2.4.8 - and 8.5 - 2.4.9 -, the browser suite on 8.5)
 - Hyva Theme (required), with `hyva-themes/magento2-theme-module` 1.4.0 or later: the phone menu uses its dialog for Alpine.js (`x-htmldialog`), which first shipped in 1.4.0
 - BlueFairy_MegaMenu 2.2 or later (required — released together with this module; update both)
-- BlueFairy_MegaMenuGraphQl (recommended: the desktop panels get their content from it; without it they show plain links to the subcategories). If it is installed, it has to be 2.2 or later
+- BlueFairy_MegaMenuGraphQl (recommended: the desktop panels get their content from it; without it they show plain links to the subcategories, at once and without a request). If it is installed, it has to be 2.2 or later
 
 ---
 
@@ -280,9 +280,9 @@ query MegaMenuPanel($categoryId: Int!) {
 
 **Query Behavior:**
 
-- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links), and the panel is fetched again the next time it opens.
+- **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links). For 15 seconds the menu does not ask for that panel again; the first opening after that does.
 - **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
-- **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu), so a store code in the URL and a shop in a subdirectory work.
+- **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu, which is there only when **BlueFairy_MegaMenuGraphQl** is enabled), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
 - **CMS Block HTML Sanitization**: Before Alpine inserts a CMS block, `sanitizeCmsHtml()` removes the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`; every attribute whose name starts with `on`, and `srcdoc`; and the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value starts with `javascript:`, `data:` or `vbscript:`. Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of defence: let only people you trust edit CMS blocks.
@@ -341,7 +341,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Skeleton shows for 8 seconds, then plain links**
 
-- The GraphQL query took longer than 8 seconds and was abandoned. It is tried again the next time the panel opens. Check server-side PHP/MySQL performance.
+- The GraphQL query took longer than 8 seconds and was abandoned. It is tried again when the panel opens 15 seconds later or more. Check server-side PHP/MySQL performance.
 - Confirm the GraphQL endpoint is responding: use Postman or the browser Network tab to test `/graphql` directly.
 - Check `var/log/system.log` and `var/log/exception.log` for database or GraphQL resolver errors.
 - If using a firewall or CDN, ensure the `/graphql` endpoint is not being blocked or rate-limited, and that it accepts GET requests.
@@ -364,7 +364,8 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Fallback links showing instead of mega menu panel**
 
-- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error) or has no answer after 8 seconds. The next opening of the panel asks again.
+- The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error) or has no answer after 8 seconds. The menu asks again when the panel opens 15 seconds later or more.
+- Without **BlueFairy_MegaMenuGraphQl** the panels always show these links, and the menu sends no request.
 - Open the answer of the `/graphql` request in the Network tab. An `errors` entry is a GraphQL error; `megaMenuPanel: null` means there is no panel for this category. Neither writes to the browser console.
 - `[MegaMenu] panel fetch failed` in the browser console means a network error, or an answer that is not JSON, such as an error page of the server or a firewall.
 

@@ -83,7 +83,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     x-data="megaMenuDesktop"
     @megamenu-open-panel="onOpenPanel"
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
+    <?php if ($menuSettings->hasPanelQuery()): ?>
     data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
+    <?php endif; ?>
     data-loading-text="<?= $escaper->escapeHtmlAttr(__('Loading menu content')) ?>"
     class="z-20 navigation hidden lg:flex"
 >
@@ -477,21 +479,25 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 
         // Panel cache TTL — stale entries are evicted on next access rather than via a timer.
         const PANEL_TTL_MS = 5 * 60 * 1000;
+        // After a refusal or no answer the plain links show for this long before the menu asks again.
+        const PANEL_RETRY_MS = 15 * 1000;
 
         return {
             panelCache: {},
+            // When the last request for a panel failed.
             panelErrors: {},
             panelCacheTimes: {},
             panelFetching: {},
             storeCode: '',
+            // Empty when the store has nothing that answers: the panels show the plain links.
             graphqlPath: '',
             loadingText: '',
             init() {
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
                 // The path alone: the request goes to the scheme and host the page was opened with.
-                this.graphqlPath = new URL(this.$root.dataset.graphqlUrl, window.location.href)
-                    .pathname.replace(/\/$/, '');
+                const url = this.$root.dataset.graphqlUrl;
+                this.graphqlPath = url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : '';
                 this.markCurrent();
             },
             // True for a link to the page that is open. The page's own query, its anchor and a trailing slash do not
@@ -535,7 +541,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     : '#2563eb';
             },
             openPanel(itemId) {
-                if (!this.isPanelLoaded(itemId) && !this.panelFetching[itemId]) {
+                const failedJustNow = Date.now() - (this.panelErrors[itemId] || 0) < PANEL_RETRY_MS;
+                if (this.graphqlPath && !failedJustNow && !this.isPanelLoaded(itemId) && !this.panelFetching[itemId]) {
                     this.fetchPanel(itemId);
                 }
             },
@@ -566,7 +573,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 return Object.keys(this.panelFetching).length > 0 ? this.loadingText : '';
             },
             hasPanelError(itemId) {
-                return !!this.panelErrors[itemId];
+                return this.graphqlPath === '' || !!this.panelErrors[itemId];
             },
             // Strips inline event handlers, script elements, and javascript: hrefs from admin CMS HTML.
             // Alpine's x-html does not execute script elements, but on* attributes on injected
@@ -634,7 +641,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 return 'grid-template-columns: ' + dataCols + featuredCol;
             },
             // Without an answer in 8 seconds, or with a refusal, the panel shows the plain links. That holds
-            // until the next opening, which asks again.
+            // until the first opening after PANEL_RETRY_MS, which asks again.
             async fetchPanel(itemId) {
                 delete this.panelErrors[itemId];
                 this.panelFetching[itemId] = true;
@@ -654,7 +661,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     });
                     const data = await response.json();
                     if (data.errors || !data.data || !data.data.megaMenuPanel) {
-                        this.panelErrors[itemId] = true;
+                        this.panelErrors[itemId] = Date.now();
                     } else {
                         const panel = data.data.megaMenuPanel;
                         if (panel.featured) {
@@ -675,7 +682,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         this.panelCacheTimes[itemId] = Date.now();
                     }
                 } catch (e) {
-                    this.panelErrors[itemId] = true;
+                    this.panelErrors[itemId] = Date.now();
                     // Our own timeout, or the shopper has left the page: nothing for the console.
                     if (!e || e.name !== 'AbortError') {
                         console.error('[MegaMenu] panel fetch failed for id', itemId, e);

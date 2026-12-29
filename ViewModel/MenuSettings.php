@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace BlueFairy\MegaMenuHyva\ViewModel;
 
 use BlueFairy\MegaMenu\Model\Config;
+use Magento\Framework\Module\Manager;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 /**
@@ -16,11 +17,16 @@ use Magento\Framework\View\Element\Block\ArgumentInterface;
  */
 class MenuSettings implements ArgumentInterface
 {
+    /** The package that answers the query for a panel. It is optional. */
+    private const PANEL_QUERY_MODULE = 'BlueFairy_MegaMenuGraphQl';
+
     /**
      * @param Config $config
+     * @param Manager $moduleManager
      */
     public function __construct(
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly Manager $moduleManager
     ) {
     }
 
@@ -32,5 +38,15 @@ class MenuSettings implements ArgumentInterface
     public function isEnabled(): bool
     {
         return $this->config->isEnabled();
+    }
+
+    /**
+     * Whether the store can answer the query for the content of a panel.
+     *
+     * @return bool
+     */
+    public function hasPanelQuery(): bool
+    {
+        return $this->moduleManager->isEnabled(self::PANEL_QUERY_MODULE);
     }
 }

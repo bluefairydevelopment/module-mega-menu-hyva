@@ -217,7 +217,8 @@ When the user hovers over a category and the panel is loading from GraphQL, a sk
 - The loaded content takes its place when the GraphQL response arrives
 - Screen readers do not read the bars; they announce "Loading menu content" (a `role="status"` text of the menu)
 - The skeleton is only visible during a fetch; cached panels load instantly
-- If the query fails (a GraphQL error or a network error) or has no answer after 8 seconds, the skeleton is replaced with a fallback (plain child links); the panel is fetched again the next time it opens
+- If the query fails (a GraphQL error or a network error) or has no answer after 8 seconds, the skeleton is replaced with a fallback (plain child links); the panel is fetched again when it opens 15 seconds later or more
+- Without BlueFairy_MegaMenuGraphQl there is no skeleton: the plain links show at once, and no request is sent
 
 ---
 
@@ -233,8 +234,8 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 - A loaded panel is reused for 5 minutes on the same page, then fetched again
 - An **AbortController with an 8-second timeout** cancels the request if it takes longer than 8 seconds
 - If the request fails (a GraphQL error or a network error) or is cancelled, the panel shows plain child category links
-  instead, each with the URL and badge of its child override. They stay while the panel is open; the next opening
-  fetches again
+  instead, each with the URL and badge of its child override. They stay while the panel is open; the first
+  opening after 15 seconds fetches again
 
 **GraphQL Query:**
 
@@ -418,7 +419,7 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 
 | Method | Component | Purpose |
 |--------|-----------|---------|
-| `openPanel(itemId)` | `megaMenuDesktop` | Fetches the item's panel unless it is already loaded or is being fetched. After a failure or a timeout it asks again. |
+| `openPanel(itemId)` | `megaMenuDesktop` | Fetches the item's panel unless it is already loaded or is being fetched. After a failure or a timeout it waits 15 seconds before it asks again. |
 | `onOpenPanel(event)` | `megaMenuDesktop` | Handles the `megamenu-open-panel` event an item sends when its button opens it, and calls `openPanel()`. |
 | `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel when the pointer has stayed on the item for 0.12 seconds, and close a panel that hovering opened on mouse leave. |
 | `toggle()` | `megaMenuDesktopItem` | The item button: Enter, Space or a click opens or closes the panel (a click on a panel that hovering opened keeps it open). |
@@ -446,7 +447,7 @@ The component integrates with Magento's GraphQL endpoint to fetch panel data on-
 - If the request completes within 8 seconds, the response is cached and displayed
 - If it fails (a GraphQL error or a network error), the item shows plain child category links (no featured content); a network error, or an answer that is not JSON, is logged to the browser console as `[MegaMenu] panel fetch failed`; a GraphQL error is not, and shows only in the answer of the request (browser developer tools, Network tab)
 - If it times out, it is abandoned and the item shows the same plain links; nothing is logged
-- After a failure or a timeout, the next opening fetches again
+- After a failure or a timeout, the first opening after 15 seconds fetches again; until then the plain links show
 
 **Response caching:**
 - Successful GraphQL responses are stored in `panelCache[categoryId]` for instant retrieval on subsequent hovers
@@ -493,7 +494,7 @@ Every category has its own settings, for All Store Views or for one store view.
   shows only a network error or an answer that is not JSON; a timeout writes nothing
 
 ### Skeleton, Then Plain Links
-- When the skeleton shows for 8 seconds first, the GraphQL request took too long and was abandoned. Close and reopen the panel to fetch again.
+- When the skeleton shows for 8 seconds first, the GraphQL request took too long and was abandoned. Open the panel again after 15 seconds to fetch again.
 - Check server logs for slow GraphQL queries
 - Verify database indexes on category tables
 

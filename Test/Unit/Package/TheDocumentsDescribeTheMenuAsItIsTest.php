@@ -74,7 +74,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                     . '|a failed panel fetch is reported/i',
                 'desktop.phtml',
                 'if (data.errors || !data.data || !data.data.megaMenuPanel) { '
-                    . 'this.panelErrors[itemId] = true; } else {',
+                    . 'this.panelErrors[itemId] = Date.now(); } else {',
             ],
             'event handlers of a block that run' => [
                 '/attributes will fire|block rendering will execute scripts/i',
@@ -89,13 +89,19 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'a placeholder that stays after a timeout' => [
                 '/skeleton stays|shows the skeleton instead|without being marked as failed/i',
                 'desktop.phtml',
-                '} catch (e) { this.panelErrors[itemId] = true;',
+                '} catch (e) { this.panelErrors[itemId] = Date.now();',
             ],
             'a panel without a delay' => ['/appears immediately/i', 'desktop.phtml', 'const HOVER_DELAY_MS = 120;'],
             'a category without a mega menu that is always a link' => [
                 '/do not have mega menu enabled appear as/i',
                 'desktop.phtml',
                 '<?php elseif (!empty($childData)): ?> <ul',
+            ],
+            'a request at every opening after a failure' => [
+                '/next opening (?:of the panel )?(?:asks|fetches) again|again the next time (?:it|the panel) opens\. Check'
+                    . '|fetched again the next time it opens|After a failure or a timeout it asks again\./i',
+                'desktop.phtml',
+                'const PANEL_RETRY_MS = 15 * 1000;',
             ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];

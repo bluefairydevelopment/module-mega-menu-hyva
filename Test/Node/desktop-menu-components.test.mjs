@@ -17,6 +17,8 @@ const html = readFileSync(TEMPLATE, 'utf8');
 const browser = {
     fetch: () => Promise.reject(new Error('no answer set')),
     clientWidth: 1280,
+    // How far the page's clock is ahead, in milliseconds.
+    later: 0,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
@@ -68,6 +70,7 @@ function loadComponents() {
             }
         },
         fetch: (...args) => browser.fetch(...args),
+        Date: { now: () => Date.now() + browser.later },
         AbortController,
         URL,
         setTimeout: (run, ms) => {
@@ -116,6 +119,7 @@ const asked = (dispatched) => dispatched.filter(([name]) => name === 'megamenu-o
 
 function root() {
     const r = components.megaMenuDesktop();
+    r.graphqlPath = '/graphql';
     r.fetched = [];
     r.fetchPanel = function (id) {
         this.fetched.push(id);
@@ -427,7 +431,7 @@ const never = (url, { signal }) =>
 /** An answer with this panel. */
 const answered = (megaMenuPanel) => async () => ({ json: async () => ({ data: { megaMenuPanel } }) });
 
-test('a panel without an answer shows the plain links after 8 seconds, and the next opening asks again', async () => {
+test('a panel without an answer shows the plain links after 8 seconds, and is asked for again after 15 more', async () => {
     const r = started('/graphql/');
     const { it } = item(r, 7);
     let asks = 0;
@@ -453,23 +457,50 @@ test('a panel without an answer shows the plain links after 8 seconds, and the n
     assert.equal(it.panelFailed(), true, 'the plain links do not show');
     it.toggle();
 
+    /** Opens the panel twice: just before the 15 seconds are over, and just after. */
+    const openLater = (sofar, after) => {
+        browser.later += 14000;
+        it.toggle();
+        assert.equal(asks, sofar, `asked again at once after ${after}`);
+        assert.equal(it.panelFailed(), true);
+        assert.equal(it.showSkeleton(), false);
+        it.toggle();
+        browser.later += 1000;
+        it.toggle();
+        assert.equal(asks, sofar + 1, `not asked again after ${after}`);
+    };
+
     answer(async () => ({ json: async () => ({ errors: [{ message: 'too many requests' }] }) }));
-    it.toggle();
-    assert.equal(asks, 2, 'the opening after a timeout does not ask');
+    openLater(1, 'a timeout');
     assert.equal(it.showSkeleton(), true);
     await settled();
     assert.equal(it.panelFailed(), true);
     it.toggle();
 
     answer(answered({ columns: [], featured: null }));
-    it.toggle();
-    assert.equal(asks, 3, 'the opening after a refusal does not ask');
+    openLater(2, 'a refusal');
     await settled();
     assert.equal(it.panelLoaded(), true);
     assert.equal(it.panelFailed(), false, 'the plain links show beside the panel');
     it.toggle();
     it.toggle();
     assert.equal(asks, 3, 'a loaded panel is asked for again');
+    browser.later = 0;
+});
+
+test('without a GraphQL address the plain links show at once and nothing is asked for', () => {
+    let asks = 0;
+    browser.fetch = async () => {
+        asks += 1;
+        throw new TypeError('nobody there');
+    };
+    const open = (graphqlUrl) => {
+        const { it } = item(started(graphqlUrl), 7);
+        it.toggle();
+        return [asks, it.panelFailed(), it.showSkeleton()];
+    };
+    assert.deepEqual(open(undefined), [0, true, false]);
+    assert.deepEqual(open('/graphql/'), [1, false, true], 'control: with an address the menu asks');
 });
 
 test('the plain links of an open panel stay when the pointer comes back to it', () => {

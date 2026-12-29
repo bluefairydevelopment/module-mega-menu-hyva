@@ -15,7 +15,8 @@
 - Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
 - The link of the featured picture has a name for screen readers, the category's; the phone menu's dialog has one too; and the link or button of the page that is open is marked as current.
 - A link to a part of a page or to a filtered list, such as `/gear.html#sale` or `/gear.html?color=red`, is marked as the open page only there, and no longer on `/gear.html` itself.
-- A panel without an answer after 8 seconds shows the plain links; the grey placeholder stayed. The next opening asks for the panel again, also after a refused request.
+- A panel without an answer after 8 seconds shows the plain links; the grey placeholder stayed. After that, or after a refused request, the menu waits 15 seconds before it asks for that panel again.
+- Without the GraphQL companion the panels show the plain links at once. The menu sent a request that nothing could answer, and showed the grey placeholder until it was refused.
 - Screen readers announce that a panel is loading. The text was there, but hidden from them.
 - A theme whose stylesheet is still built with Tailwind 3 finds the menu's classes. The package had a file for Tailwind 4 only.
 - The badge in the phone menu has its icon, and the default blue when no colour is set, as on the desktop.

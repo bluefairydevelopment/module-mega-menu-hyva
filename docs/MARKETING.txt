@@ -48,8 +48,8 @@ HTML LONG DESCRIPTION
       </li>
       <li>
         <strong>Graceful Fallback</strong> — If the GraphQL query fails or takes longer than 8
-        seconds, the menu falls back to plain child links automatically, and asks again the next
-        time the panel opens.
+        seconds, the menu falls back to plain child links automatically, and asks again when
+        the panel opens 15 seconds later or more.
         Zero broken menus, zero blank panels.
       </li>
       <li>
@@ -165,7 +165,7 @@ HTML LONG DESCRIPTION
       <li>
         <strong>8-Second Timeout</strong> — A panel request still running after 8 seconds is
         abandoned (AbortController): the plain child links show instead, as after a failed query, and
-        the next opening asks again.
+        the menu asks again when the panel opens 15 seconds later or more.
       </li>
       <li>
         <strong>No Stylesheet of Its Own</strong> — All styling is Tailwind CSS utility classes, built into
@@ -229,7 +229,7 @@ HTML LONG DESCRIPTION
       <li>
         <strong>GraphQL Integration</strong> — The <code>megaMenuPanel</code> query is defined via
         <code>schema.graphqls</code>. BlueFairy_MegaMenuGraphQl module provides the resolver; if
-        absent, the query fails gracefully and the fallback activates.
+        absent, no query is sent and the panels show the plain child links.
       </li>
       <li>
         <strong>ViewModel Decorator</strong> — The core module's Navigation view model enriches Hyva's own

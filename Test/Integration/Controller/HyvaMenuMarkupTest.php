@@ -14,9 +14,11 @@ use BlueFairy\MegaMenu\Api\MegaMenuRepositoryInterface;
 use BlueFairy\MegaMenu\Model\CacheTag;
 use BlueFairy\MegaMenu\Model\Config;
 use BlueFairy\MegaMenu\Test\Integration\Helper\StorefrontMenu;
+use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Config\MutableScopeConfigInterface;
+use Magento\Framework\Module\Manager;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\DesignInterface;
 use Magento\Store\Model\ScopeInterface;
@@ -75,6 +77,17 @@ class HyvaMenuMarkupTest extends AbstractController
         return html_entity_decode((string) $this->getResponse()->getBody(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
+    /** A store with or without the GraphQL companion, whichever this install is. */
+    private function withPanelQuery(bool $installed): void
+    {
+        $modules = $this->createStub(Manager::class);
+        $modules->method('isEnabled')->willReturn($installed);
+        $this->_objectManager->addSharedInstance(
+            new MenuSettings($this->_objectManager->get(Config::class), $modules),
+            MenuSettings::class
+        );
+    }
+
     /** One of the menus: from its component to the end of its nav. */
     private function menu(string $body, string $component): string
     {
@@ -87,8 +100,21 @@ class HyvaMenuMarkupTest extends AbstractController
     /**
      * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
      */
+    public function testWithoutTheGraphQlCompanionTheDesktopMenuHasNoAddressToAsk(): void
+    {
+        $this->withPanelQuery(false);
+        $menu = $this->menu($this->menus(), 'megaMenuDesktop');
+
+        self::assertStringNotContainsString('data-graphql-url', $menu);
+        self::assertStringContainsString('<div class="megamenu-panel-fallback">', $menu, 'no plain links to show');
+    }
+
+    /**
+     * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
+     */
     public function testTheDesktopMenu(): void
     {
+        $this->withPanelQuery(true);
         $menu = $this->menu($this->menus(), 'megaMenuDesktop');
 
         $root = substr($menu, 0, (int) strpos($menu, '>'));
