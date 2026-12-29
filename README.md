@@ -186,7 +186,7 @@ Per-item cache tags are set automatically by the core `Navigation` ViewModel. Th
 
 Configuration is managed in the core **BlueFairy_MegaMenu** module. Navigate to:
 
-**Stores → Configuration → BlueFairy → Mega Menu**
+**Stores → Configuration → BlueFairy Extensions → Mega Menu**
 
 ### General
 
@@ -299,10 +299,10 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 **Panel not appearing on hover (desktop)**
 
-- Confirm **Stores → Configuration → BlueFairy → Mega Menu → Enable Mega Menu** is set to Yes.
+- Confirm **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Mega Menu** is set to Yes.
 - Verify **BlueFairy_MegaMenuGraphQl** is enabled and compiled: `php bin/magento module:status BlueFairy_MegaMenuGraphQl`.
 - Check browser console (F12 → Console) for GraphQL errors: `[MegaMenu] panel fetch failed...`.
-- Enable debug logging: **Stores → Configuration → BlueFairy → Mega Menu → Enable Debug Logging** and check `var/log/debug.log` for GraphQL endpoint failures.
+- Enable debug logging: **Stores → Configuration → BlueFairy Extensions → Mega Menu → Enable Debug Logging** and check `var/log/debug.log` for GraphQL endpoint failures.
 - Confirm the category is configured with mega menu enabled: **Catalog → Categories → [category] → Mega Menu → Is Enabled = Yes**.
 - Hard-refresh the browser (Ctrl+Shift+R / Cmd+Shift+R) and check the Network tab to see if the `/graphql` request is being sent and what status it returns.
 

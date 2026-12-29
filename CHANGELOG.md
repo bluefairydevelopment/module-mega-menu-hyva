@@ -9,6 +9,7 @@
 
 ### Documentation
 
+- The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
 - The installation steps now rebuild the theme stylesheet before static content is deployed.
 - **Do not use `module:disable` on the core module to pause the mega menu.** The next `setup:upgrade` that runs while the core module is disabled deletes its tables, with the whole mega menu setup in them. The README now warns of this and names the setting that pauses the menu.
