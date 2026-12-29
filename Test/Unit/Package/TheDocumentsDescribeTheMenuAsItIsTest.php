@@ -129,7 +129,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             $this->read('view/frontend/layout/hyva_default.xml'),
             'the menu has changed'
         );
-        self::assertSame(2, preg_match_all('/`default\.xml`.*is not used, also while/', $this->read('README.md')));
+        self::assertSame(2, preg_match_all('/`default\.xml`.*?is not used, also while/', $this->read('README.md')));
     }
 
     /** The labels of the core module's forms, which are not in this package. */
