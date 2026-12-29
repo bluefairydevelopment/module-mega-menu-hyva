@@ -251,7 +251,16 @@ test('alignPanel places only an open panel, once it is shown', () => {
 function placed(itemLeft, width, align = 'start', panel = { style: {} }) {
     const { it } = item(root(), 5);
     it.$root.getBoundingClientRect = () => ({ left: itemLeft, width: 60, bottom: 100 });
-    Object.assign(panel, { offsetWidth: width, dataset: { megamenuPanel: align } });
+    Object.assign(panel, {
+        offsetWidth: width,
+        dataset: { megamenuPanel: align },
+        setAttribute: (name, value) => {
+            panel[name] = value;
+        },
+        removeAttribute: (name) => {
+            delete panel[name];
+        },
+    });
     it.placePanel(panel);
     const left = itemLeft + parseFloat(panel.style.left);
 
@@ -287,6 +296,22 @@ test('only a panel longer than its limit keeps the wheel to itself', () => {
     const classes = html.match(/class="[^"]*overflow-y-auto[^"]*"/g);
     assert.equal(classes.length, 2, 'control: the panel and the plain drop-down');
     assert.doesNotMatch(classes.join(' '), /overscroll/, 'a class holds the wheel over a short panel too');
+});
+
+test('a panel that scrolls is no stop of the Tab key, and is not closed while it has the focus itself', () => {
+    const panel = { style: {}, scrollHeight: 900, clientHeight: 584 };
+    placed(100, 640, 'start', panel);
+    assert.equal(panel.tabindex, '-1');
+    panel.scrollHeight = 584;
+    placed(100, 640, 'start', panel);
+    assert.equal('tabindex' in panel, false, 'a short panel keeps it');
+
+    const { it } = item(root(), 5);
+    hover(it);
+    it.$root.querySelector = (selector) =>
+        selector.split(', ').includes('[data-megamenu-panel]:focus-visible') ? panel : null;
+    it.canHoverClose();
+    assert.equal(it.open, true);
 });
 
 test('resizing and a picture that arrives place the open panel again, and only that', () => {
@@ -648,9 +673,10 @@ test('a plain link that stands in for the panel is marked like the other links',
     assert.equal(current('/en/men.html'), null);
     assert.equal(current('/en/gear.html?color=red'), null);
     const fallback = html.split('<template x-if="panelFailed">')[1].split('</template>')[0];
-    const links = fallback.match(/<a\s[\s\S]*?class="/g);
+    const links = fallback.match(/<a\s[\s\S]*?class="[^"]*"/g);
     assert.equal(links.length, 1, 'control: the one link of the loop');
     assert.match(links[0], /\s:aria-current="linkCurrent"\s/);
+    assert.match(links[0], /aria-\[current=page\]:font-medium/, 'nobody sees the mark');
 });
 
 function panelFor(data) {

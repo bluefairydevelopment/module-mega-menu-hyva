@@ -138,7 +138,8 @@ For an update from 2.2.0 or earlier to 2.3. Take a database backup, and try the 
 - **Prices of featured products** follow **Stores → Configuration → Sales → Tax → Price Display Settings → Display Product Prices In Catalog**. They also take in special prices and the customer group's tier price for one piece, which were left out. A product priced below its minimum advertised price (MAP) is shown without a price. Compare a few of them with the same products on a category page.
 - **GET requests to `/graphql`** have to pass your firewall, proxy or CDN. The menu asked for its panels with POST before. Where GET is refused, the panels show plain links.
 - **Panels with featured products or a CMS block** are not kept by Magento's page cache or Varnish, because they can show prices. If your CDN keeps answers from `/graphql` by a rule of its own, leave these out.
-- **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them.
+- **Your theme's own copies** of `desktop.phtml` or `mobile.phtml`, in `BlueFairy_MegaMenuHyva/templates/html/header/menu/`, do not get the corrections of this version. Compare them with the new files, or remove them. Such a copy shows while **Enable Mega Menu** is No too.
+- **A menu template of another name** that your theme gives Hyvä's menu blocks, `topmenu_desktop` or `topmenu_mobile`, has to be named in the theme's `Magento_Theme/layout/hyva_default.xml`. One named in `default.xml` is not used, also while **Enable Mega Menu** is No.
 - **A category's mega menu entry saved for All Store Views** starts to show on every store view where the category has no entry of its own. The README of the core module says how to find them, and what else changes in the database.
 
 **Then update all the mega menu packages in one step:**
@@ -247,7 +248,7 @@ The Hyva companion provides two templates:
 
 Both templates use the core `Navigation` ViewModel (scoped only to the menu block, injected by this module's `hyva_default.xml`) to enrich navigation data with mega menu configuration.
 
-A theme that needs another menu in one of the two blocks can name its template in its own `Magento_Theme/layout/hyva_default.xml`, for example `<referenceBlock name="topmenu_mobile" template="Magento_Theme::html/header/menu/mobile.phtml"/>`. The theme's choice wins, as in earlier versions.
+A theme that needs another menu in one of the two blocks can name its template in its own `Magento_Theme/layout/hyva_default.xml`, for example `<referenceBlock name="topmenu_mobile" template="Magento_Theme::html/header/menu/mobile.phtml"/>`. The theme's choice wins, as in earlier versions. It has to be that file: a template named in the theme's `default.xml`, or in the layout file of one page, is not used, also while the mega menu is off.
 
 ---
 
@@ -401,7 +402,7 @@ This companion stores nothing in the database, and neither does the GraphQL comp
 > menu setup in them. Enabling it again afterwards brings back empty tables. If you have to disable the core module,
 > take a database backup first.
 
-To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. The storefront then shows Hyvä's own menu, on desktop and phone, as without this companion. A store view with a value of its own keeps it: set it there too.
+To pause the mega menu, set **Enable Mega Menu** to No under **Stores → Configuration → BlueFairy Extensions → Mega Menu → General** and flush the cache. The storefront then shows Hyvä's own menu, or your theme's copy of Hyvä's `desktop.phtml` and `mobile.phtml`, on desktop and phone. A store view with a value of its own keeps it: set it there too.
 
 ### Uninstall (removes this companion, not the core module's data)
 

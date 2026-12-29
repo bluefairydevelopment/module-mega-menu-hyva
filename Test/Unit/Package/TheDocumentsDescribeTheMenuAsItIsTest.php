@@ -121,6 +121,17 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         }
     }
 
+    /** hyva_default.xml comes after default.xml, so our template replaces one that a theme names there. */
+    public function testTheReadmeSaysWhereAThemeNamesItsOwnMenuTemplate(): void
+    {
+        self::assertStringContainsString(
+            'template="BlueFairy_MegaMenuHyva::html/header/menu/desktop.phtml"',
+            $this->read('view/frontend/layout/hyva_default.xml'),
+            'the menu has changed'
+        );
+        self::assertSame(2, preg_match_all('/`default\.xml`.*is not used, also while/', $this->read('README.md')));
+    }
+
     /** The labels of the core module's forms, which are not in this package. */
     public function testNoDocumentGivesAFieldANameTheAdminDoesNotShow(): void
     {

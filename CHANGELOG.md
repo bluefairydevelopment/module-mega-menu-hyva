@@ -9,7 +9,7 @@
 - **With Enable Mega Menu at No, the store shows Hyvä's own menu**, on desktop and phone. It showed a menu of this extension without labels and panels, in which a category with subcategories was a button and not a link.
 - **A menu change shows on pages that are already cached.** The menu's cache tags did not reach the full page cache on Hyvä, so a saved menu item appeared only when the cache was flushed or ran out. This holds for Magento's own page cache and for Varnish.
 - A desktop panel always stands inside the window, at every width, each time it opens and after the window is resized. It was cut off in windows around 1024 px, and could change its place from one opening to the next.
-- A panel longer than the window can be scrolled to its end, under a sticky header too.
+- A panel longer than the window can be scrolled to its end, under a sticky header too. In Firefox the Tab key goes to its first link, not to the panel itself.
 - Escape closes a panel that hovering opened, wherever the keyboard focus is. A panel opened with a click or a key, or with the keyboard focus inside, no longer closes when the pointer leaves it. One panel is open at a time.
 - The menu bar shows at once, before the page's scripts have started.
 - Panels load in shops in a subdirectory: the menu asks the store's own GraphQL address.
