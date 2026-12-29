@@ -18,8 +18,8 @@ use Hyva\Theme\ViewModel\Navigation as HyvaNavigation;
  * base could not compile without Hyvä. That dependency lives
  * here, behind the base's {@see NavigationSourceInterface}, and is bound by this
  * module's etc/di.xml only. The shared Hyvä instance is wrapped as-is: the tree,
- * its request-level memo and its cache identities are Hyvä's own, so a Hyvä store
- * renders and tags exactly what it did before.
+ * its request-level memo and its cache identities are Hyvä's own. Only the level of
+ * each category is added, which Hyvä's nodes do not name.
  */
 class HyvaNavigationSource implements NavigationSourceInterface
 {
@@ -41,7 +41,26 @@ class HyvaNavigationSource implements NavigationSourceInterface
     {
         $tree = $this->navigation->getNavigation($maxLevel);
 
-        return is_array($tree) ? $tree : [];
+        return is_array($tree) ? $this->withLevels($tree, 0) : [];
+    }
+
+    /**
+     * The nodes, each with its level: 0 for the top bar, 1 for its subcategories, and so on.
+     *
+     * @param array<int|string, array<string, mixed>> $nodes
+     * @param int $level
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withLevels(array $nodes, int $level): array
+    {
+        foreach ($nodes as $key => $node) {
+            $nodes[$key]['level'] = $level;
+            if (is_array($node['childData'] ?? null)) {
+                $nodes[$key]['childData'] = $this->withLevels($node['childData'], $level + 1);
+            }
+        }
+
+        return $nodes;
     }
 
     /**
