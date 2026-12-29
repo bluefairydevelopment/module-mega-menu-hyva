@@ -669,6 +669,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             hoverOpened: false,
             // The timer of an item the pointer has just reached.
             hoverTimer: 0,
+            // True while a scrolled panel waits for the next frame: it is measured once per frame.
+            placing: false,
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
             panelItemId: 0,
             init() {
@@ -818,7 +820,13 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 },
                 // A sticky header moves against the window while the page scrolls.
                 ['@scroll.window.passive']() {
-                    this.placeOpenPanel();
+                    if (this.open && !this.placing) {
+                        this.placing = true;
+                        requestAnimationFrame(() => {
+                            this.placing = false;
+                            this.placeOpenPanel();
+                        });
+                    }
                 }
             }
         };
