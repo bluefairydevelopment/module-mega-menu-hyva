@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
+
 ### Tests
 
 - **Six checks that left with this package are back, in this repository.** When this package was a
