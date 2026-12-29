@@ -54,6 +54,21 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             ],
             'columns side by side' => ['/columns sit on one row/i', 'desktop.phtml', 'megamenu-columns flex flex-col'],
             'a column of 200 px' => ['/200 ?px/i', 'desktop.phtml', "hasFeatured ? ' minmax(0, 1fr)'"],
+            'a cache that going back empties' => [
+                '/cache reset|panel cache is cleared/i',
+                'desktop.phtml',
+                'if (event.persisted) { this.open = false; this.hoverOpened = false; }',
+            ],
+            'a log of the queries' => [
+                '/logs GraphQL queries|debug\.log` for GraphQL/i',
+                'desktop.phtml',
+                "console.error('[MegaMenu] panel fetch failed",
+            ],
+            'http(s) addresses only' => [
+                '/URLs are validated to begin with/i',
+                'desktop.phtml',
+                '/^https?:\/\//i.test(url) || /^\/(?!\/)/.test(url)',
+            ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];
     }
@@ -78,6 +93,45 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             );
         }
         self::assertStringContainsString('1 to 6', $this->read('FEATURES.md'));
+    }
+
+    public function testTheReadmeNamesEveryAlpineObjectOfTheTemplates(): void
+    {
+        preg_match_all(
+            "/Alpine\.data\('(\w+)'/",
+            $this->read(self::TEMPLATES . 'desktop.phtml') . $this->read(self::TEMPLATES . 'mobile.phtml'),
+            $registered
+        );
+        self::assertCount(5, $registered[1]);
+        self::assertSame(
+            1,
+            preg_match('/### Alpine\.js Components (.*?) ### /', $this->read('README.md'), $section)
+        );
+        preg_match_all('/- \*\*`(\w+)`\*\*/', $section[1], $named);
+
+        self::assertSame($registered[1], $named[1]);
+        self::assertStringContainsString('registers five Alpine data objects', $section[1]);
+    }
+
+    /** The core module renders the block with Magento's CMS filter before it is sent. */
+    public function testTheDocumentsSayThatDirectivesInACmsBlockAreRendered(): void
+    {
+        self::assertDoesNotMatchRegularExpression('/NOT be parsed|returned as-is/i', $this->read('README.md'));
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            self::assertStringContainsString("through Magento's CMS filter", $this->read($document), $document);
+        }
+    }
+
+    /** has_panel is a field of the megaMenu query, worked out for each answer; no table has it. */
+    public function testNoDocumentLooksForHasPanelInTheDatabase(): void
+    {
+        foreach (self::DOCUMENTS as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/has_panel[^.]{0,20} in the database/',
+                $this->read($document),
+                $document
+            );
+        }
     }
 
     public function testEveryQueryInTheDocumentsIsTheOneTheMenuSends(): void
