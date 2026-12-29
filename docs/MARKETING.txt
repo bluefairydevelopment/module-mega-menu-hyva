@@ -170,7 +170,8 @@ HTML LONG DESCRIPTION
       <li>
         <strong>No Stylesheet of Its Own</strong> — All styling is Tailwind CSS utility classes, built into
         the theme's CSS (the module's two files for that, <code>module.css</code> for Tailwind 4 and
-        <code>tailwind.config.js</code> for Tailwind 3, only name its templates to the build). No extra stylesheet to download or parse.
+        <code>tailwind.config.js</code> for Tailwind 3, only name its templates to the build).
+        No extra stylesheet to download or parse.
       </li>
     </ul>
 

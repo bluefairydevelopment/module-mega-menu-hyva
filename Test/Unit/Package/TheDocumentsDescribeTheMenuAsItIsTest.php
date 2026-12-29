@@ -106,7 +106,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'panels that open side by side' => [
                 '/toggle its panel independently/i',
                 'desktop.phtml',
-                "this.$dispatch('megamenu-item-opened');",
+                'this.$dispatch(\'megamenu-item-opened\');',
             ],
             'another name of the query' => ['/mega_menu_panel/', 'desktop.phtml', 'megaMenuPanel(category_id:'],
         ];

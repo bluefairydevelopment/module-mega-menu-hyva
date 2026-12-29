@@ -16,11 +16,12 @@ use PHPUnit\Framework\TestCase;
  * composer.json admits the Magento releases and PHP lines this package has been run on, and the README names
  * the same ones. To support another one, run the package on it first, then change all three together.
  *
- * What has been run, on Magento Open Source:
+ * What has been run on Magento Open Source:
  * - 2.4.8-p5 on PHP 8.4 and 2.4.9 on PHP 8.5: unit tests, coding standard and static analysis;
  * - both releases on PHP 8.3: the unit tests only.
- * No run on Adobe Commerce is recorded for this package. composer.json cannot tell the two editions apart, as
- * both have the same magento/framework, so the README has to say it.
+ * The store tests ran on both releases of Magento Open Source and of Adobe Commerce, the browser tests on Magento
+ * Open Source 2.4.9 only. composer.json cannot tell the two editions apart, as both have the same
+ * magento/framework, so the README has to say it.
  *
  * Read with Composer's own parser, so a constraint means here what it means to `composer require`.
  */
@@ -142,6 +143,8 @@ class TheManifestAdmitsOnlyTheMeasuredMagentoReleasesTest extends TestCase
             '- Magento 2.4.8 or 2.4.9 (`magento/framework ' . self::constraint('magento/framework') . '`)',
             $section[1]
         );
+        self::assertStringContainsString('on Adobe Commerce 2.4.8 and 2.4.9 (integration suite)', $section[1]);
+        self::assertStringContainsString('browser suite ran on Magento Open Source 2.4.9 only', $section[1]);
         self::assertStringContainsString('- PHP 8.3, 8.4 or 8.5 ', $section[1]);
         self::assertSame(self::ADMITTED_NOT_RUN, self::admitted(self::ADMITTED_NOT_RUN, 'magento/framework'));
         foreach (array_keys(self::ADMITTED_NOT_RUN) as $release) {
