@@ -8,8 +8,9 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\Test\Unit\Package;
 
-use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
 /**
  * M2MAP-612 (ported from the canonical module-jira-hyva / packagist-provisioner-hyva
@@ -59,16 +60,20 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
     /**
      * Strip block comments. The defect class is a file whose ONLY mention of
      * `@source` is inside a comment, so a plain substring search would pass on
-     * the broken state. The obvious a general block-comment regex EATS THE GLOB: a globstar
-     * path contains an opening and closing block-comment marker, so a general strip rewrites
-     * a globstar templates path to `../templates*.phtml`. This form only treats
-     * `/*` or `/**` as a comment opener when it is FOLLOWED BY WHITESPACE - the
-     * `/**` inside a globstar path is followed by `/`, and survives.
-     * testTheStripperDoesNotEatAGlobstarPath is the control.
+     * the broken state.
      */
     private static function directives(string $css): string
     {
-        return (string) preg_replace('!/\*\*?(?=\s)[\s\S]*?\*/!', '', $css);
+        // As in CSS, a comment starts at any `/*` outside a quoted string, with or
+        // without a space after it, and ends at the next `*/`, or at the end of the
+        // file when nobody closed it. Quoted strings are stepped over first, because
+        // the glob `"../templates/**/*.phtml"` holds both marks: a strip that ignores
+        // quotes turns it into `../templates*.phtml`.
+        // testTheStripperDoesNotEatAGlobstarPath is the control.
+        $live = preg_replace('~(?:"[^"\n]*"|\'[^\'\n]*\')(*SKIP)(*FAIL)|/\*[\s\S]*?(?:\*/|\z)~', '', $css);
+        self::assertIsString($live, 'the comments could not be removed: ' . preg_last_error_msg());
+
+        return $live;
     }
 
     /**
@@ -175,6 +180,37 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
         );
     }
 
+    /**
+     * A comment put around a line with `**` in its glob ends inside that glob, and the
+     * rest of the line is left behind as broken CSS.
+     */
+    public function testNoCommentEndsInsideAGlob(): void
+    {
+        $unquoted = preg_replace('~"[^"\n]*"|\'[^\'\n]*\'~', '', self::directives(self::moduleCss()));
+
+        self::assertIsString($unquoted);
+        self::assertStringNotContainsString(
+            '*/',
+            $unquoted,
+            'view/frontend/tailwind/module.css has a comment that ends too early, inside a glob'
+        );
+    }
+
+    /**
+     * Without its `;` a line runs on into the next one: Tailwind reads both as one path, finds no template and
+     * says nothing. `@source not` takes files out again.
+     */
+    public function testEverySourceLineIsOneQuotedGlobWithItsSemicolon(): void
+    {
+        $directives = self::directives(self::moduleCss());
+
+        self::assertSame(
+            preg_match_all('/@source\b/', $directives),
+            preg_match_all('/^\h*@source\h+"[^"\n]+"\h*;\h*$/m', $directives),
+            'a line of view/frontend/tailwind/module.css is not of the form @source "path";'
+        );
+    }
+
     public function testTheSourceGlobReachesEveryTemplateThisPackageShips(): void
     {
         $globs = self::sourceGlobs();
@@ -256,6 +292,57 @@ class TailwindScansThisPackagesTemplatesTest extends TestCase
             self::directives($specimen),
             'the comment stripper removed a real directive'
         );
+    }
+
+    /**
+     * The stripper on whole specimens: which `@source` lines are live, and with which glob.
+     *
+     * The directives are counted as well as their globs, because a half-eaten line such as
+     * `@source "../templates` has no complete glob and would otherwise read as absent.
+     *
+     * @param string $css
+     * @param list<string> $liveGlobs
+     */
+    #[DataProvider('commentedStylesheetProvider')]
+    public function testOnlyLiveSourceLinesAreLeftAfterStripping(string $css, array $liveGlobs): void
+    {
+        $directives = self::directives($css);
+        preg_match_all('/@source\s+"([^"]+)"/', $directives, $m);
+
+        self::assertSame($liveGlobs, $m[1], 'the wrong @source globs count as live');
+        self::assertSame(
+            count($liveGlobs),
+            preg_match_all('/@source\b/', $directives),
+            'the wrong number of @source directives count as live'
+        );
+    }
+
+    /**
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function commentedStylesheetProvider(): array
+    {
+        $glob = '../templates/**/*.phtml';
+        $live = '@source "' . $glob . '";';
+        $old = '@source "../old/*.phtml";';
+
+        return [
+            'disabled with a doc comment' => ["/** {$old} */\n", []],
+            'disabled with a doc comment without a space' => ["/**{$old}*/\n", []],
+            'disabled with a plain comment' => ["/* {$old} */\n", []],
+            'disabled with a plain comment without a space' => ["/*{$old}*/\n", []],
+            'globstar line in a comment, which ends inside the glob' => ["/* {$live} */\n", []],
+            'disabled over several lines' => ["/*\n{$old}\n{$old}\n*/\n", []],
+            'comment that nobody closed' => ["{$live}\n/* {$old}\n", [$glob]],
+            'live line after a comment' => ["/* {$old} */\n{$live}\n", [$glob]],
+            'live line after a comment on the same line' => ["/* {$old} */ {$live}\n", [$glob]],
+            'live line before a comment' => ["{$live}\n/* {$old} */\n", [$glob]],
+            'live globstar line alone' => ["{$live}\n", [$glob]],
+            'two live globstar lines' => ["{$live}\n@source \"../js/**/*.js\";\n", [$glob, '../js/**/*.js']],
+            'live line after a single-quoted glob' => ["@import '../js/*.css';\n{$live}\n", [$glob]],
+            'apostrophe inside a comment' => ["/* The module's old line: {$old} */\n{$live}\n", [$glob]],
+            'quotation mark inside a comment' => ["/* A 12\" line: {$old} */\n{$live}\n", [$glob]],
+        ];
     }
 
     /**
