@@ -29,7 +29,7 @@ $hyvaCsp = $viewModels->require(HyvaCsp::class);
 $lucideIcons = $viewModels->require(LucideIcons::class);
 
 /**
- * M2MAP-688: label icons go through this, not straight to LucideIcons - the admin's
+ * Label icons go through this, not straight to LucideIcons - the admin's
  * New/Sale/Hot are not Lucide names, and renderHtml() threw for them.
  * @var LabelIconRenderer $labelIconRenderer
  */
@@ -85,7 +85,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     }
                     $hasPanel = !empty($menuItem['has_panel']);
                     $labelText = (string) ($menuItem['label_text'] ?? '');
-                    // M2MAP-577: label_color, font size and border radius
+                    // label_color, font size and border radius
                     // pass the shared rule (LabelStyle) before they reach the style attribute.
                     $labelColor = $labelStyleRule->color((string) ($menuItem['label_color'] ?? '')) ?? '';
                     $labelFontSize = $labelStyleRule->length((string) ($menuItem['label_font_size'] ?? '')) ?? '';
@@ -132,7 +132,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         @keydown.escape="escape"
                     >
                         <?php
-                        // BFDPROD-131: an item that opens something is ONE disclosure button - name,
+                        // An item that opens something is ONE disclosure button - name,
                         // label and caret - not a link with a separate caret button beside it (a split
                         // button: two tab stops, two targets). Its category page is the panel's first
                         // link, "See all <Category>", as on the mobile menu.
@@ -225,14 +225,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                         </template>
 
                                         <!-- Column grid: only shown when there are columns or a non-CMS-block featured.
-                                             items-start (M2MAP-1063): without it the grid stretches each track to
+                                             items-start: without it the grid stretches each track to
                                              match the panel's tallest content instead of top-aligning. -->
                                         <div
                                             class="grid items-start gap-6"
                                             :style="gridStyle"
                                             x-show="showGrid"
                                         >
-                                            <!-- M2MAP-1064: every configured column stacks in this one flex track
+                                            <!-- Every configured column stacks in this one flex track
                                                  (content width) instead of each column getting its own grid track -
                                                  with few links per column that left most of the panel's width empty.
                                                  The featured track (below) gets the rest of the panel's width. -->
@@ -467,7 +467,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 return (/^https?:\/\//i.test(url) || /^\/(?!\/)/.test(url)) ? url : '#';
             },
-            // M2MAP-577 hardening: admin-sourced label colour, exactly
+            // Hardening: admin-sourced label colour, exactly
             // #rgb or #rrggbb (the server's LabelStyle rule) before it reaches a style string.
             safeLabelColor(color) {
                 return (typeof color === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color))
@@ -515,7 +515,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // innerHTML on an element of the live page made the browser fetch <img src>
                 // and fire onerror before this function could strip the handler.
                 const root = new DOMParser().parseFromString(String(html), 'text/html').body;
-                // M2MAP-577 hardening. Remove elements that execute or re-parse
+                // Hardening. Remove elements that execute or re-parse
                 // into script: <template>/<svg>/<math> content is not walked by
                 // querySelectorAll('*'), so on* handlers nested there would survive
                 // (mXSS on Alpine's re-parse). This is defense in depth - the CMS
@@ -561,7 +561,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 if (cols === 0 && !hasFeatured) {
                     return '';
                 }
-                // M2MAP-1064: all configured columns share one content-width track
+                // All configured columns share one content-width track
                 // (.megamenu-columns); the featured track gets the rest of the panel's
                 // width instead of a fixed 200px, so it has real room when there are
                 // few links per column.
@@ -623,7 +623,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopItem() {
         return {
             open: false,
-            // True while the panel is open because the pointer hovered the item (M2MAP-688).
+            // True while the panel is open because the pointer hovered the item.
             hoverOpened: false,
             panelAlign: 'left-0',
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
@@ -678,7 +678,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // the control that opened the panel (disclosure navigation pattern) - or, without a
             // chevron, to the item's link. A closed panel's links are hidden, so focus left on one
             // was lost to the page.
-            // A handled Escape stops here (BFDPROD-131, 2.1.1): a theme listening for Escape on the
+            // A handled Escape stops here: a theme listening for Escape on the
             // whole window (a header search that refocuses its button) runs after this, as the
             // event bubbles, and took focus off the button. An Escape with no open panel still
             // reaches the page.
