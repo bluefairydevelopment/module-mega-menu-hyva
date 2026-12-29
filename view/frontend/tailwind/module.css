@@ -1,7 +1,7 @@
 /*
  * Copyright © 2026 Blue Fairy Development. All rights reserved.
  *
- * M2MAP-230. Hyvä 1.4+ (Tailwind 4): "hyva-sources" imports THIS file instead of
+ * Hyvä 1.4+ (Tailwind 4): "hyva-sources" imports THIS file instead of
  * scanning the module directory, so the sources must be named here or every
  * utility unique to this module's two templates is purged from the theme build -
  * silently, no console error, no 404.

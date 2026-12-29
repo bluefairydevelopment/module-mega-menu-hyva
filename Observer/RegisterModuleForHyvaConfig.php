@@ -13,7 +13,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 
 /**
- * M2MAP-230. Tell Hyvä's `hyva-config` generator where this module's Tailwind
+ * Tell Hyvä's `hyva-config` generator where this module's Tailwind
  * sources live. Mirrors Hyva\Theme\Observer\RegisterModuleForHyvaConfig, which
  * registers only Hyva_Theme itself; Hyvä stores then pick up
  * view/frontend/tailwind and the templates it points at, so this module's

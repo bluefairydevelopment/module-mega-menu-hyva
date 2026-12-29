@@ -14,7 +14,7 @@
          * preference). The templates below read it with $block->getData('viewModel')
          * instead of ViewModelRegistry::require(Navigation::class).
          *
-         * M2MAP-688: this injection used to live in the BASE module's default.xml,
+         * This injection used to live in the BASE module's default.xml,
          * which named these Hyva-only blocks. It moved here unchanged; hyva_default is
          * applied on exactly the Hyva pages default was, so the blocks receive the same
          * argument as before.
@@ -39,10 +39,10 @@
         </referenceBlock>
 
         <!--
-         * M2MAP-688: the base module's Luma renderer is declared as a child of Luma's
+         * The base module's Luma renderer is declared as a child of Luma's
          * catalog.topnav, which Hyva themes do not have. Magento already drops a child of
          * a missing parent (planting the opposite - deleting this line - left
-         * HyvaMenuRenderTest green, M2MAP-688); this removes it explicitly so Hyva pages
+         * HyvaMenuRenderTest green); this removes it explicitly so Hyva pages
          * do not depend on that cleanup, and it is never scheduled on them.
         -->
         <referenceBlock name="bluefairy.megamenu.luma" remove="true"/>

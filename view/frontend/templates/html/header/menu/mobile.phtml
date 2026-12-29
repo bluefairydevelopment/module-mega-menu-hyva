@@ -82,7 +82,7 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                         <?php
                         $hasChildren = !empty($menuItem['childData']);
                         $labelText = (string) ($menuItem['label_text'] ?? '');
-                        // M2MAP-577 feature: per-category label colour, font-size and border-radius,
+                        // Per-category label colour, font-size and border-radius,
                         // validated before use (closes the label-color CSS-injection LOW) - by the
                         // shared rule (LabelStyle). Values already fall
                         // back to the store default in the ViewModel.
@@ -100,14 +100,14 @@ $itemClasses = (string) $block->getItemClasses() ?: "flex items-center gap-2 py-
                             $labelStyle .= ' border-radius: ' . $labelBorderRadius . ';';
                         }
                         $featuredType = (string) ($menuItem['featured_type'] ?? 'none');
-                        // M2MAP-691: shown from featured_image_src - Featured Image URL, else the
+                        // Shown from featured_image_src - Featured Image URL, else the
                         // uploaded file's media URL (the base's FeaturedImage rule); it read
                         // featured_image_url alone, so an uploaded image never showed. It links
                         // where the desktop picture does: the row's Custom URL, else the category.
                         $featuredImageUrl = $safeUrlRule->filter($menuItem['featured_image_src'] ?? null) ?? '';
                         $featuredImageLink = $safeUrlRule->filter($menuItem['custom_url'] ?? null)
                             ?? (string) ($menuItem['url'] ?? '');
-                        // M2MAP-577 feature: the Show-on-Mobile toggle now actually gates the banner.
+                        // The Show-on-Mobile toggle now actually gates the banner.
                         $showBannerOnMobile = (bool) ($menuItem['show_banner_on_mobile'] ?? true);
                         $showBanner = $featuredType === 'image' && $featuredImageUrl !== '' && $showBannerOnMobile;
                         ?>

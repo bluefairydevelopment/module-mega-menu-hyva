@@ -11,3 +11,7 @@ Test/ export-ignore
 phpunit.xml.dist export-ignore
 phpstan.neon.dist export-ignore
 phpcs.xml.dist export-ignore
+
+# The text of our product listing: for somebody who has yet to choose the extension, not for a store
+# that has it. The rule names the one file, so that the rest of docs/ still ships.
+/docs/MARKETING.txt export-ignore

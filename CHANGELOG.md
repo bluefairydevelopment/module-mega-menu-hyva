@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
+- Comments in the code, and in the page source of the desktop menu, no longer carry our internal ticket numbers.
+
 ### Tests
 
 - **Six checks that left with this package are back, in this repository.** When this package was a
