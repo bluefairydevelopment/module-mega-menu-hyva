@@ -9,6 +9,7 @@ use BlueFairy\MegaMenu\Model\SafeUrl;
 use BlueFairy\MegaMenu\ViewModel\LabelStyle;
 use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
 use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
+use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
 use Hyva\Theme\Model\ViewModelRegistry;
 use Hyva\Theme\ViewModel\HyvaCsp;
 use Hyva\Theme\ViewModel\LucideIcons;
@@ -19,6 +20,17 @@ use Magento\Framework\View\Element\Template;
 /** @var Template $block */
 /** @var Escaper $escaper */
 /** @var ViewModelRegistry $viewModels */
+
+/** @var MenuSettings $menuSettings */
+$menuSettings = $viewModels->require(MenuSettings::class);
+
+// With the mega menu off the shopper gets Hyvä's own menu, or the theme's copy of it. This stands first, so that
+// nothing of the mega menu is read for it.
+if (!$menuSettings->isEnabled()): ?>
+<?= /* @noEscape */ $block->fetchView($block->getTemplateFile('Magento_Theme::html/header/menu/desktop.phtml')) ?>
+<?php
+    return;
+endif;
 
 // The registry hands the menu's cache tags to the page. With Varnish the header menu is a fragment of its
 // own (ESI), and the registry, told the block, leaves its tags out of the page - but out of the fragment's

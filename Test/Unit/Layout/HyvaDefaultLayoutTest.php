@@ -27,7 +27,7 @@ class HyvaDefaultLayoutTest extends TestCase
         return $xml;
     }
 
-    /** What a menu block's layout sets only while the mega menu is on: the method and its one argument. */
+    /** What a block's layout does only while the mega menu is on: the one argument of this method. */
     private static function whenOn(string $block, string $method): string
     {
         $actions = self::layout()->xpath("//referenceBlock[@name='{$block}']/action");
@@ -50,8 +50,8 @@ class HyvaDefaultLayoutTest extends TestCase
         ] as $name => $template) {
             $blocks = self::layout()->xpath("//referenceBlock[@name='{$name}']");
             self::assertCount(1, $blocks, $name . ' is not referenced exactly once');
-            self::assertSame($template, self::whenOn($name, 'setTemplate'), $name . ' template');
-            self::assertNull($blocks[0]['template'], $name . ' has our template with the mega menu off');
+            self::assertSame($template, (string) $blocks[0]['template'], $name . ' template');
+            self::assertSame([], $blocks[0]->xpath('action'), $name . ': an action wins over the theme\'s own template');
             $argument = $blocks[0]->xpath("arguments/argument[@name='viewModel']");
             self::assertCount(1, $argument, $name . ' gets no viewModel argument');
             self::assertSame('object', (string) $argument[0]->attributes('xsi', true)['type']);

@@ -8,8 +8,8 @@ Hyva theme companion for BlueFairy_MegaMenu. Provides Alpine.js-powered mega men
 itself; this module is where the Hyvä dependency lives. It binds the core's navigation tree source
 (`BlueFairy\MegaMenu\Api\NavigationSourceInterface`) to Hyvä's own `Navigation` view model
 (`etc/di.xml` → `Model/HyvaNavigationSource.php`), injects the core `Navigation` view model into Hyvä's
-`topmenu_desktop`/`topmenu_mobile` blocks and gives them its templates while the mega menu is on
-(`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma renderer off Hyvä pages.
+`topmenu_desktop`/`topmenu_mobile` blocks and gives them its templates, which print Hyvä's own menu while the mega
+menu is off (`view/frontend/layout/hyva_default.xml`), and keeps the core's Luma renderer off Hyvä pages.
 
 ---
 
@@ -246,6 +246,8 @@ The Hyva companion provides two templates:
 | `mobile.phtml` | `view/frontend/templates/html/header/menu/` | Phone menu with sliding submenus and the featured banner |
 
 Both templates use the core `Navigation` ViewModel (scoped only to the menu block, injected by this module's `hyva_default.xml`) to enrich navigation data with mega menu configuration.
+
+A theme that needs another menu in one of the two blocks can name its template in its own `Magento_Theme/layout/hyva_default.xml`, for example `<referenceBlock name="topmenu_mobile" template="Magento_Theme::html/header/menu/mobile.phtml"/>`. The theme's choice wins, as in earlier versions.
 
 ---
 
