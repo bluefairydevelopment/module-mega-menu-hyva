@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace BlueFairy\MegaMenuHyva\Test\Unit\Model;
 
 use BlueFairy\MegaMenu\Api\NavigationSourceInterface;
+use BlueFairy\MegaMenu\Model\Config;
 use BlueFairy\MegaMenuHyva\Model\HyvaNavigationSource;
 use Hyva\Theme\ViewModel\Navigation as HyvaNavigation;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -28,7 +29,7 @@ class HyvaNavigationSourceTest extends TestCase
     {
         self::assertInstanceOf(
             NavigationSourceInterface::class,
-            new HyvaNavigationSource($this->createStub(HyvaNavigation::class))
+            $this->source($this->createStub(HyvaNavigation::class))
         );
     }
 
@@ -41,7 +42,7 @@ class HyvaNavigationSourceTest extends TestCase
 
         self::assertSame(
             ['category-node-3' => ['id' => 'category-node-3', 'name' => 'Gear', 'childData' => [], 'level' => 0]],
-            (new HyvaNavigationSource($hyva))->getNavigation(4)
+            $this->source($hyva)->getNavigation(4)
         );
     }
 
@@ -61,7 +62,7 @@ class HyvaNavigationSourceTest extends TestCase
             'category-node-6' => ['id' => 'category-node-6'],
         ]);
 
-        $tree = (new HyvaNavigationSource($hyva))->getNavigation(4);
+        $tree = $this->source($hyva)->getNavigation(4);
 
         $child = $tree['category-node-3']['childData']['category-node-4'];
         self::assertSame(
@@ -75,12 +76,22 @@ class HyvaNavigationSourceTest extends TestCase
         );
     }
 
+    public function testWithTheMegaMenuOffTheTreeIsHyvasUnchanged(): void
+    {
+        $child = ['id' => 'category-node-4', 'childData' => []];
+        $tree = ['category-node-3' => ['id' => 'category-node-3', 'childData' => ['category-node-4' => $child]]];
+        $hyva = $this->createStub(HyvaNavigation::class);
+        $hyva->method('getNavigation')->willReturn($tree);
+
+        self::assertSame($tree, $this->source($hyva, false)->getNavigation(4));
+    }
+
     public function testHyvasFalseForNothingBecomesAnEmptyTree(): void
     {
         $hyva = $this->createStub(HyvaNavigation::class);
         $hyva->method('getNavigation')->willReturn(false);
 
-        self::assertSame([], (new HyvaNavigationSource($hyva))->getNavigation(3));
+        self::assertSame([], $this->source($hyva)->getNavigation(3));
     }
 
     public function testTheIdentitiesAreHyvas(): void
@@ -88,6 +99,21 @@ class HyvaNavigationSourceTest extends TestCase
         $hyva = $this->createMock(HyvaNavigation::class);
         $hyva->expects(self::once())->method('getIdentities')->willReturn(['cat_c_3', 'hyva_nav']);
 
-        self::assertSame(['cat_c_3', 'hyva_nav'], (new HyvaNavigationSource($hyva))->getIdentities());
+        self::assertSame(['cat_c_3', 'hyva_nav'], $this->source($hyva)->getIdentities());
+    }
+
+    /**
+     * The source over this Hyvä view model, on a store with the mega menu on or off.
+     *
+     * @param HyvaNavigation $hyva
+     * @param bool $enabled
+     * @return HyvaNavigationSource
+     */
+    private function source(HyvaNavigation $hyva, bool $enabled = true): HyvaNavigationSource
+    {
+        $config = $this->createStub(Config::class);
+        $config->method('isEnabled')->willReturn($enabled);
+
+        return new HyvaNavigationSource($hyva, $config);
     }
 }

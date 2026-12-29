@@ -29,6 +29,7 @@
 - The menu templates' styles changed: rebuild your theme's CSS after the update.
 - The package no longer contains `docs/MARKETING.txt`, the text of our product listing. The extension never used it.
 - In the GraphQL answers a subcategory has the `level` 1, as without this companion. It had 0.
+- For developers: the constructor of `Model\HyvaNavigationSource` has a new last argument, the core module's `Model\Config`.
 
 ### Documentation
 
