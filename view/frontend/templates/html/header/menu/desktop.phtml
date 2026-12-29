@@ -436,6 +436,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 
 <script>
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
+    // How long the pointer has to stay on an item: one that only crosses the bar opens and fetches nothing.
+    const HOVER_DELAY_MS = 120;
 
     function megaMenuDesktop() {
         // What the panel shows and no more: the query travels in the URL.
@@ -665,6 +667,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             open: false,
             // True while the panel is open because the pointer hovered the item.
             hoverOpened: false,
+            // The timer of an item the pointer has just reached.
+            hoverTimer: 0,
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
             panelItemId: 0,
             init() {
@@ -677,6 +681,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
             },
             hoverOpen() {
+                clearTimeout(this.hoverTimer);
+                this.hoverTimer = setTimeout(() => this.openHovered(), HOVER_DELAY_MS);
+            },
+            openHovered() {
                 // Somebody is in a panel with the keyboard: the pointer passing by changes nothing.
                 if (this.holdsFocus(this.$root.parentElement)) {
                     return;
@@ -731,6 +739,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
             },
             toggle() {
+                clearTimeout(this.hoverTimer);
                 // A pointer reaching the chevron has already opened the panel by hovering the
                 // item; that click means "keep it open", not "close it" (as on Luma).
                 if (this.open && this.hoverOpened) {
@@ -746,6 +755,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
             },
             close() {
+                clearTimeout(this.hoverTimer);
                 this.open = false;
                 this.hoverOpened = false;
             },
@@ -782,6 +792,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             // The pointer closes only what it opened, and never a panel somebody is tabbing through.
             canHoverClose() {
+                clearTimeout(this.hoverTimer);
                 if (HOVER_MEDIA.matches && this.hoverOpened && !this.holdsFocus(this.$root)) {
                     this.close();
                 }

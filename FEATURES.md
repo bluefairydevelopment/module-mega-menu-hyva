@@ -60,7 +60,7 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
 
 ### 1.2 Panel Opens on Hover
 
-When the user hovers over a top-level category that has mega menu enabled, a mega menu panel opens below the category.
+When the pointer stays on a top-level category that has mega menu enabled for 0.12 seconds, a mega menu panel opens below the category. A pointer that only crosses the bar opens nothing; a click or a key opens the panel at once.
 
 ![Desktop panel open on hover](docs/images/desktop-panel-open-hover.png)
 
@@ -414,7 +414,7 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 |--------|-----------|---------|
 | `openPanel(itemId)` | `megaMenuDesktop` | Fetches the item's panel unless it is already loaded, has failed or is being fetched. |
 | `onOpenPanel(event)` | `megaMenuDesktop` | Handles the `megamenu-open-panel` event an item sends when its button opens it, and calls `openPanel()`. |
-| `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel on mouse enter, and close a panel that hovering opened on mouse leave. |
+| `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel when the pointer has stayed on the item for 0.12 seconds, and close a panel that hovering opened on mouse leave. |
 | `toggle()` | `megaMenuDesktopItem` | The item button: Enter, Space or a click opens or closes the panel (a click on a panel that hovering opened keeps it open). |
 | `alignPanel()` / `placePanel(panel)` | `megaMenuDesktopItem` | Keep the open panel inside the window: when it opens, when its content arrives, and when the window is resized or scrolled. |
 | `close()` / `escape(event)` | `megaMenuDesktopItem` | Close the panel on a click outside, or on Escape, which returns focus to the item's button when focus was inside the item. |

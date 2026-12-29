@@ -135,7 +135,7 @@ On hover over a category with mega menu enabled:
 2. **Loading State**: Shows a skeleton animation while GraphQL resolves (8-second timeout with AbortController).
 3. **Panel Render**: Displays the panel with its columns of child links and the featured image, CMS block or product list.
 4. **Panel Alignment**: Opens at the item's left edge and moves as far to the left as it takes to stay inside the window, also after the window is resized. A panel longer than the window scrolls.
-5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch). The pointer closes only a panel it opened: one opened with a click or a key, or with the keyboard focus inside, stays until Escape, a click outside or another item.
+5. **Hover Intent**: Respects `(hover: hover) and (pointer: fine)` media query — hover is only activated on true hover devices (not touch), and only when the pointer stays on the item for 0.12 seconds, so that one crossing the bar opens nothing. A click or a key opens at once. The pointer closes only a panel it opened: one opened with a click or a key, or with the keyboard focus inside, stays until Escape, a click outside or another item.
 6. **Panel Cache**: Caches loaded panels in memory for 5 minutes (per-item TTL) to avoid redundant queries.
 7. **One toggle per item, with its chevron**: An item with a panel or child links is a single button - its name and a chevron
    (pointing down when closed, turned up when open) - that opens the panel with Enter, Space or a click, and fetches its content
