@@ -229,7 +229,10 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 **Fetch behaviour:**
 - The `megaMenuPanel` GraphQL query is sent to the store's own GraphQL address with GET, so that Magento's page cache or
   Varnish can keep the answer for the next shopper; the browser keeps no copy of its own. A panel with featured
-  products or a CMS block is built for each request, because prices depend on the shopper
+  products or a CMS block is built for each request, because prices depend on the shopper. While Adobe Commerce's
+  Category Permissions are on, every panel is built for its request
+- With Category Permissions on, the menu and its panels name only the categories that the shopper's customer group may
+  see, and leave out hidden featured products and prices
 - The query includes the category ID and requests the panel structure, featured content, and child categories
 - A loaded panel is reused for 5 minutes on the same page, then fetched again
 - An **AbortController with an 8-second timeout** cancels the request if it takes longer than 8 seconds

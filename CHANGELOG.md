@@ -23,13 +23,14 @@
 - Featured type *Image* without a picture no longer leaves an empty link and column.
 - The plain links, shown when a panel cannot load and for a category without a panel, use the URL and badge of a child override.
 - The badge of a subcategory stands beside its name in the panel, not below it.
+- **On Adobe Commerce, the desktop panels hold Category Permissions.** They named categories, featured products and, on 2.4.8, prices that are hidden from the shopper's customer group. This comes with the GraphQL companion 2.2.
 
 ### Changed
 
 - **The core module 2.2 or later is required, and the GraphQL companion, if you use it, has to be 2.2 or later.**
   Update all the mega menu packages together: with an older one, cached panels could show old content.
 - **Hyvä's theme module 1.4.0 or later is required.** The package allowed 1.3.11, but the phone menu needs a dialog that Hyvä first shipped in 1.4.0.
-- **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. A panel with featured products or a CMS block is built for each request, because prices depend on the shopper. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
+- **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. A panel with featured products or a CMS block is built for each request, because prices depend on the shopper. While Adobe Commerce's Category Permissions are on, every panel is. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
 - For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
 - A desktop panel opens when the pointer has stayed on its item for a moment (0.12 seconds). A pointer that only crosses the menu bar opens nothing and sends no request. A click or a key opens at once.
 - The menu templates' styles changed: rebuild your theme's CSS after the update.
@@ -40,6 +41,7 @@
 ### Documentation
 
 - The README has a new section, *Before You Update*: what to check first, and how to update the packages together.
+- The README has a new section on Adobe Commerce's Category Permissions, and says what the panels show where GraphQL does not use the session.
 - The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
 - The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.
