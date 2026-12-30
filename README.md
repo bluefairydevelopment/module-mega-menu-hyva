@@ -231,7 +231,7 @@ Configuration is managed in the core **BlueFairy_MegaMenu** module. Navigate to:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | Enable Mega Menu | Yes/No | No | Master switch, per store view. With No, the storefront shows Hyvä's own menu. Flush the cache after a change. |
-| Enable Debug Logging | Yes/No | No | Writes to `var/log/debug.log` which cache tags the GraphQL companion purged after a menu item or a CMS block was saved, and what became of the Mega Menu section when a category was saved. The storefront menu and the panel queries write nothing there. In production mode Magento writes no `debug.log` until you run `bin/magento setup:config:set --enable-debug-logging=true`. |
+| Enable Debug Logging | Yes/No | No | Writes to `var/log/debug.log` which cache tags the GraphQL companion purged after a menu item or a CMS block was saved or deleted, and what became of the Mega Menu section when a category was saved. The storefront menu and the panel queries write nothing there. In production mode Magento writes no `debug.log` until you run `bin/magento setup:config:set --enable-debug-logging=true`. |
 
 For per-category configuration and child overrides, see the core extension's own README, shipped in `bluefairy/module-mega-menu`.
 

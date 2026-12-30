@@ -66,7 +66,7 @@
 - The README and the features guide are corrected on six points:
   - Going back to a page closes the menu; it does not empty the panel cache.
   - The module registers five Alpine objects, not two.
-  - **Enable Debug Logging** logs cache purges and saves of a category's Mega Menu section, not GraphQL queries. In production mode Magento needs a setting of its own for `debug.log`.
+  - **Enable Debug Logging** logs cache purges after a save or a delete, and saves of a category's Mega Menu section, not GraphQL queries. In production mode Magento needs a setting of its own for `debug.log`.
   - Widgets, variables and other directives in a featured CMS block are rendered.
   - Root-relative URLs are accepted in a panel, as well as `http://` and `https://`.
   - `has_panel` is a field of the `megaMenu` query, not something to look for in the database.
