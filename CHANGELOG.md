@@ -23,6 +23,7 @@
 - Featured type *Image* without a picture no longer leaves an empty link and column.
 - The plain links, shown when a panel cannot load and for a category without a panel, use the URL and badge of a child override.
 - The badge of a subcategory stands beside its name in the panel, not below it.
+- **A product widget in a panel's CMS block shows each shopper their own prices**, for their customer group, currency and tax address. It could show a price made for another shopper. This comes with the GraphQL companion 2.2.
 - **On Adobe Commerce, the desktop panels hold Category Permissions.** They named categories, featured products and, on 2.4.8, prices that are hidden from the shopper's customer group. This comes with the GraphQL companion 2.2 and the core module 2.2.
 
 ### Changed
