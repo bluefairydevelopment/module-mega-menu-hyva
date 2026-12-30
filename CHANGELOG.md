@@ -31,10 +31,10 @@
   Update all the mega menu packages together: with an older one, cached panels could show old content.
 - **Hyvä's theme module 1.4.0 or later is required.** The package allowed 1.3.11, but the phone menu needs a dialog that Hyvä first shipped in 1.4.0.
 - **Panels can come from the page cache.** The menu asks for them with GET, so Magento's page cache or Varnish can answer. A panel with featured products or a CMS block is built for each request, because prices depend on the shopper. If a firewall or proxy refuses GET requests to `/graphql`, allow them: the menu shows plain links until then.
-- **On Adobe Commerce with Category Permissions, Varnish or Fastly keeps the panels for each customer group.** The menu sends Magento's cache id (`X-Magento-Cache-Id`) with every panel after the first one in a browser tab, and keeps this id in the tab's session storage. Magento's built-in page cache keeps no panels while the permissions are on.
-- On Adobe Commerce with Category Permissions, a panel that was made for another customer group than the page is not shown: the page's plain links show in its place. This happens after a login or logout in another tab.
+- **On Adobe Commerce with Category Permissions, Varnish or Fastly keeps the panels for each customer group.** The menu sends Magento's cache id (`X-Magento-Cache-Id`) with every panel after the first one in a browser tab, and keeps this id in the tab's session storage. Shoppers share a kept panel when their customer group, store view, currency and tax rate are the same, and with Adobe Commerce B2B their company too. After the shopper has been in another tab or window, Magento builds the next panel. Magento's built-in page cache keeps no panels while the permissions are on.
+- On Adobe Commerce with Category Permissions, a panel that was made for another customer group than the page is not shown: the page shows its plain links until the next page is loaded. This happens after a login or logout in another tab. Where GraphQL does not use the session (`graphql/session/disable` is 1), signed-in customers always see the plain links.
 - The package now requires Magento's customer module, which is part of every Magento store.
-- For developers: `ViewModel\MenuSettings` has a new last constructor argument, the core module's `Model\CatalogPermissions\Availability`. While Category Permissions are on, the menu root has `data-page-version` and `data-customer-group`.
+- For developers: while Category Permissions are on, the menu root has `data-page-version` and `data-customer-group`.
 - For themes that build on the menu's markup: the menu root has `data-graphql-url` and no `x-cloak`, panels have `data-megamenu-panel`, and `data-children`, `panelAlign` and `checkPanelAlign()` are gone. A theme with its own copy of `desktop.phtml` or `mobile.phtml` has to take over these fixes.
 - A desktop panel opens when the pointer has stayed on its item for a moment (0.12 seconds). A pointer that only crosses the menu bar opens nothing and sends no request. A click or a key opens at once.
 - The menu templates' styles changed: rebuild your theme's CSS after the update.
@@ -45,7 +45,7 @@
 ### Documentation
 
 - The README has a new section, *Before You Update*: what to check first, and how to update the packages together.
-- The README has a new section on Adobe Commerce's Category Permissions, with what is cached while they are on and what the browser keeps, and says what the panels show where GraphQL does not use the session.
+- The README has a new section on Adobe Commerce's Category Permissions, with what is cached while they are on and what the browser keeps, when a page shows plain links instead of its panels, and which response headers a proxy or CDN has to let through.
 - The README says that the GraphQL companion is recommended, not required, and gives the command that enables the other two modules without it.
 - The path to the settings is written as the admin shows it: Stores → Configuration → BlueFairy Extensions → Mega Menu.
 - The installation steps name this package as free on public Packagist, and show how to add the private Composer repository for the paid core module, with your repository slug and your login.

@@ -233,9 +233,13 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 - With Adobe Commerce's Category Permissions on, the menu and its panels name only the categories that the shopper's
   customer group may see, and leave out hidden featured products and prices. Varnish or a CDN such as Fastly keeps the
   panels for each customer group: the menu sends Magento's cache id, which it learned from the first panel of the
-  browser tab. Magento's built-in page cache keeps none of them
+  browser tab. Shoppers share a kept panel when their customer group, store view, currency and tax rate are the same, and
+  with Adobe Commerce B2B their company too. Magento's built-in page cache keeps none of them
+- After the shopper has been in another tab or window, Magento builds the next panel, because they may have signed in or
+  out there
 - When a panel was made for another customer group than the page, because the shopper has signed in or out in another
-  tab, the menu shows the page's own plain links instead
+  tab, the page shows its own plain links instead of its panels until the next page is loaded. Where GraphQL does not use
+  the session (`graphql/session/disable` is 1), signed-in customers always see the plain links
 - The query includes the category ID and requests the panel structure, featured content, and child categories
 - A loaded panel is reused for 5 minutes on the same page, then fetched again
 - An **AbortController with an 8-second timeout** cancels the request if it takes longer than 8 seconds
