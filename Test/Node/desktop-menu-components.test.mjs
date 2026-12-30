@@ -22,6 +22,8 @@ const browser = {
     // What the browser keeps for the tab; undefined where it keeps nothing.
     storage: undefined,
     storageAsked: 0,
+    // Whether the shopper is in this window.
+    hasFocus: true,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
@@ -65,6 +67,7 @@ function loadComponents() {
                 }
             },
             activeElement: null,
+            hasFocus: () => browser.hasFocus,
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -471,6 +474,9 @@ test('a refused request shows the plain links', async () => {
     assert.equal(r.isPanelLoaded(7), false);
 });
 
+/** Once everything that waits for an answer has gone on. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
 /** An answer that never comes: the request ends only when it is given up. */
 const never = (url, { signal }) =>
     new Promise((resolve, reject) => {
@@ -490,10 +496,6 @@ test('a panel without an answer shows the plain links after 8 seconds, and asks 
             return how(...args);
         };
     };
-    const settled = () =>
-        new Promise((resolve) => {
-            setImmediate(resolve);
-        });
 
     answer(never);
     it.toggle();
@@ -550,37 +552,78 @@ function tabStorage() {
 
 const PANEL = { data: { megaMenuPanel: { columns: [], featured: null } } };
 
-/**
- * Open a panel on a page of this version and group, which the store answers with these headers.
- *
- * What the menu sent as the cache id, and whether the shopper sees the panel or the plain links.
- */
-async function openOn(page, answer, body = PANEL) {
+/** The menu of a page of this version and group. */
+function menuOf(page) {
     const r = components.megaMenuDesktop();
     r.$root = {
         dataset: { storeCode: 'en', graphqlUrl: '/graphql/', loadingText: 'Loading', ...page },
         querySelectorAll: () => []
     };
     r.init();
-    const { it } = item(r, 7);
-    let sent;
-    browser.fetch = async (url, { headers }) => {
-        sent = headers;
-        const { Store, ...others } = headers;
-        assert.equal(Store, 'en');
-        return {
-            headers: { get: (name) => new Map(Object.entries(answer)).get(name) ?? null },
-            json: async () => body
-        };
+    return r;
+}
+
+/** What the browser hands the script of an answer with these headers. */
+function answerWith(headers, { status = 200, body = PANEL } = {}) {
+    return {
+        ok: status === 200,
+        status,
+        headers: { get: (name) => new Map(Object.entries(headers)).get(name) ?? null },
+        json: async () => body
+    };
+}
+
+/** What the shopper sees in an item that is open. */
+function shownIn(it) {
+    const seen = [];
+    if (it.panelLoaded()) {
+        seen.push('panel');
+    }
+    if (it.panelFailed()) {
+        seen.push('links');
+    }
+    return seen.join(' and ') || 'nothing';
+}
+
+/**
+ * Open the panel of a category in this menu; the store answers with these headers.
+ *
+ * What the menu sent, whether it ended the request, and whether the shopper sees the panel or the plain links.
+ */
+async function openIn(menu, categoryId, headers, answer) {
+    const { it } = item(menu, categoryId);
+    let request;
+    browser.fetch = async (url, options) => {
+        request = options;
+        return answerWith(headers, answer);
     };
     it.toggle();
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.ok(sent, 'the menu asked for nothing');
+    await settled();
+    if (request) {
+        assert.equal(request.headers.Store, 'en');
+    }
     return {
-        id: sent['X-Magento-Cache-Id'],
-        headers: Object.entries(sent),
-        shows: it.panelLoaded() ? 'panel' : (it.panelFailed() ? 'links' : 'nothing')
+        isAsked: request !== undefined,
+        isEnded: request?.signal.aborted,
+        id: request?.headers['X-Magento-Cache-Id'],
+        headers: Object.entries(request?.headers ?? {}),
+        shows: shownIn(it)
     };
+}
+
+/** The same on a page that the shopper has just loaded. */
+async function openOn(page, headers, answer) {
+    const opened = await openIn(menuOf(page), 7, headers, answer);
+    assert.ok(opened.isAsked, 'the menu asked for nothing');
+    return opened;
+}
+
+/** An event of the window or the document, given to the method that the root of the menu names for it. */
+function happens(menu, listener, event = {}) {
+    const root = html.match(/<div\s+x-data="megaMenuDesktop"[\s\S]*?\sclass="/)[0];
+    const method = root.split(`@${listener}="`)[1]?.split('"')[0];
+    assert.ok(method, `the menu does not listen to ${listener}`);
+    menu[method]({ type: listener.split('.')[0], ...event });
 }
 
 const TRADE = { pageVersion: 'version of trade', customerGroup: 'hash of trade' };
@@ -630,6 +673,149 @@ test('an answer that names no group shows its panel, and no id is kept', async (
     const next = await openOn(TRADE, older);
     assert.equal(next.id, undefined);
     assert.equal(next.shows, 'panel');
+
+    await openOn(TRADE, forTrade('id-1'));
+    assert.equal((await openOn(TRADE, older)).id, 'id-1', 'control: an id is kept');
+    assert.equal((await openOn(TRADE, older)).id, undefined, 'the id stays after an answer that names no group');
+});
+
+test('a failed answer leaves the kept id alone', async () => {
+    browser.storage = tabStorage();
+    await openOn(TRADE, forTrade('id-1'));
+    const errors = { errors: [{ message: 'too many requests' }], data: { megaMenuPanel: null } };
+    const failures = {
+        'a bad gateway': [{}, { status: 502, body: { message: 'try again' } }],
+        'a refusal with a panel in it': [forTrade('id-2'), { status: 503 }],
+        'an error without a group': [{ 'X-Magento-Cache-Id': 'id-2' }, { body: errors }],
+        'an error with the group of the page': [forTrade('id-2'), { body: errors }]
+    };
+    for (const [name, [headers, answer]] of Object.entries(failures)) {
+        await openOn(TRADE, headers, answer);
+        assert.equal((await openOn(TRADE, forTrade('id-1'))).id, 'id-1', name);
+    }
+});
+
+test('after the shopper was elsewhere, the kept id waits for an answer that names the group of the page', async () => {
+    const departures = {
+        'blur.window': {},
+        'visibilitychange.document': {},
+        'pageshow.window': { persisted: true }
+    };
+    for (const [listener, event] of Object.entries(departures)) {
+        browser.storage = tabStorage();
+        const menu = menuOf(TRADE);
+        await openIn(menu, 1, forTrade('id-1'));
+        assert.equal((await openIn(menu, 2, forTrade('id-1'))).id, 'id-1', 'control: the id is sent');
+
+        happens(menu, listener, event);
+        const first = await openIn(menu, 3, forTrade('id-1'));
+        assert.equal(first.isAsked, true);
+        assert.equal(first.id, undefined, `${listener}: a cache can answer for the session of before`);
+        assert.equal(first.shows, 'panel');
+        assert.equal((await openIn(menu, 4, forTrade('id-1'))).id, 'id-1', `${listener}: the id is lost for good`);
+    }
+});
+
+test('a page that has only just loaded sends the id that the tab has kept', async () => {
+    browser.storage = tabStorage();
+    await openOn(TRADE, forTrade('id-1'));
+    const menu = menuOf(TRADE);
+    happens(menu, 'pageshow.window', { persisted: false });
+    assert.equal((await openIn(menu, 1, forTrade('id-1'))).id, 'id-1');
+});
+
+test('a failed answer does not make the kept id usable', async () => {
+    browser.storage = tabStorage();
+    const menu = menuOf(TRADE);
+    await openIn(menu, 1, forTrade('id-1'));
+    happens(menu, 'blur.window');
+    assert.equal((await openIn(menu, 2, forTrade('id-1'), { status: 503 })).id, undefined);
+    assert.equal((await openIn(menu, 3, forTrade('id-1'))).id, undefined, 'a failure made the id usable');
+    assert.equal((await openIn(menu, 4, forTrade('id-1'))).id, 'id-1', 'control: a panel does');
+});
+
+test('an answer that was asked for before the shopper left does not make the kept id usable', async () => {
+    browser.storage = tabStorage();
+    const menu = menuOf(TRADE);
+    await openIn(menu, 1, forTrade('id-1'));
+    happens(menu, 'blur.window');
+
+    const waiting = [];
+    browser.fetch = (url, { headers }) =>
+        new Promise((resolve) => {
+            waiting.push([headers['X-Magento-Cache-Id'], resolve]);
+        });
+    item(menu, 2).it.toggle();
+    item(menu, 3).it.toggle();
+    const sent = waiting.map(([id]) => id);
+    assert.deepEqual(sent, [undefined, undefined]);
+    happens(menu, 'blur.window');
+    waiting.forEach(([, answer]) => answer(answerWith(forTrade('id-1'))));
+    await settled();
+    assert.equal(menu.isPanelLoaded(2) && menu.isPanelLoaded(3), true, 'control: both answers came');
+
+    assert.equal((await openIn(menu, 4, forTrade('id-1'))).id, undefined);
+    assert.equal((await openIn(menu, 5, forTrade('id-1'))).id, 'id-1', 'control: an answer of now does');
+});
+
+test('while another window has the focus no id is sent, and no answer makes it usable', async () => {
+    browser.storage = tabStorage();
+    await openOn(TRADE, forTrade('id-1'));
+    browser.hasFocus = false;
+    try {
+        // Opened behind the page the shopper is on: no event tells the menu that they are elsewhere.
+        const behind = menuOf(TRADE);
+        const beside = menuOf(TRADE);
+        for (const categoryId of [1, 2]) {
+            assert.equal((await openIn(beside, categoryId, forTrade('id-1'))).id, undefined, `panel ${categoryId}`);
+        }
+        browser.hasFocus = true;
+        for (const menu of [behind, beside]) {
+            assert.equal((await openIn(menu, 3, forTrade('id-1'))).id, undefined);
+            assert.equal((await openIn(menu, 4, forTrade('id-1'))).id, 'id-1', 'control: now the session is known');
+        }
+    } finally {
+        browser.hasFocus = true;
+    }
+});
+
+test('after a logout in another tab the open page shows its plain links and asks for no further panel', async () => {
+    browser.storage = tabStorage();
+    const menu = menuOf(TRADE);
+    const seen = await openIn(menu, 1, forTrade('id-1'));
+    assert.deepEqual([seen.shows, seen.isEnded], ['panel', false], 'control: a panel that is used');
+
+    happens(menu, 'blur.window');
+    const foreign = await openIn(menu, 2, forGuests('id-of-guests'));
+    assert.equal(foreign.id, undefined, 'a cache can answer with a panel of the old group');
+    assert.equal(foreign.shows, 'links');
+    assert.equal(foreign.isEnded, true, 'the browser goes on loading an answer that nobody will see');
+
+    browser.later = 16000;
+    for (const categoryId of [1, 2, 3]) {
+        const { isAsked, shows } = await openIn(menu, categoryId, forGuests('id-of-guests'));
+        assert.deepEqual([isAsked, shows], [false, 'links'], `panel ${categoryId}`);
+    }
+    browser.later = 0;
+    assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).shows, 'panel', 'control: the next page asks');
+});
+
+test('a panel that comes after an answer for another group is not shown', async () => {
+    browser.storage = tabStorage();
+    const menu = menuOf(TRADE);
+    const answers = [];
+    browser.fetch = (url, { signal }) =>
+        new Promise((resolve) => {
+            answers.push({ resolve, signal });
+        });
+    const items = [1, 2].map((categoryId) => item(menu, categoryId).it);
+    items.forEach((it) => it.toggle());
+    answers[1].resolve(answerWith(forGuests('id-of-guests')));
+    await settled();
+    answers[0].resolve(answerWith(forTrade('id-1')));
+    await settled();
+    assert.deepEqual(items.map(shownIn), ['links', 'links']);
+    assert.equal(answers[0].signal.aborted, true);
 });
 
 test('a page without a version sends what it always sent, and leaves the storage of the browser alone', async () => {
@@ -641,6 +827,9 @@ test('a page without a version sends what it always sent, and leaves the storage
         assert.equal(shows, 'panel');
     }
     assert.equal(browser.storageAsked, 0);
+    const listeners = html.match(/<\?php if \(\$pageVersion !== null\): \?>([\s\S]*?)<\?php endif; \?>/)[1];
+    assert.equal(listeners.match(/@[\w.]+="onLeave"/g).length, 3);
+    assert.equal(html.match(/="onLeave"/g).length, 3, 'a page without a version listens too');
     await openOn(TRADE, forTrade('id-1'));
     assert.ok(browser.storageAsked > 0, 'control: the storage is not counted');
 });

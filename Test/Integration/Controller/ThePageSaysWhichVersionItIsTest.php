@@ -100,6 +100,7 @@ class ThePageSaysWhichVersionItIsTest extends AbstractController
         }
         self::assertCount(3, array_unique($versions), 'two groups have one marker');
         self::assertCount(3, array_unique($groups), 'two groups have one hash');
+        self::assertSame(3, substr_count($menu, '="onLeave"'), 'the menu does not notice that the shopper leaves');
 
         $another = $this->menuOf($others, Shoppers::TRADE);
         self::assertSame($versions[Shoppers::TRADE], $this->value($another, self::VERSION));
@@ -144,7 +145,11 @@ class ThePageSaysWhichVersionItIsTest extends AbstractController
         ];
     }
 
-    /** The group is the one that Adobe Commerce filtered the menu of this answer for. */
+    /**
+     * The group is the one that Adobe Commerce filtered the menu of this answer for. The marker is made from what the
+     * page cache tells its versions apart by, once the answer is complete: the shoppers who share a kept page share the
+     * marker, and nobody else has it.
+     */
     #[DataProvider('answers')]
     public function testARealAnswerNamesTheGroupOfItsMenu(int $group, bool $fragment): void
     {
@@ -174,7 +179,9 @@ class ThePageSaysWhichVersionItIsTest extends AbstractController
             $this->_objectManager->get(CustomerGroupHash::class)->of($group),
             $this->value($menu, self::GROUP)
         );
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}\z/', (string) $this->value($menu, self::VERSION));
+        $vary = (string) $this->_objectManager->get(HttpContext::class)->getVaryString();
+        self::assertTrue($vary !== '' || $group === Shoppers::GUEST, 'control: a customer has a vary string');
+        self::assertSame(hash('sha256', 'default|' . $vary), $this->value($menu, self::VERSION));
     }
 
     /** On Magento Open Source, and on Adobe Commerce with the permissions off. */
@@ -186,6 +193,7 @@ class ThePageSaysWhichVersionItIsTest extends AbstractController
         self::assertNotNull($this->value($menu, 'data-graphql-url'), 'control: this is not the root of the menu');
         self::assertNull($this->value($menu, self::VERSION));
         self::assertNull($this->value($menu, self::GROUP));
+        self::assertStringNotContainsString('onLeave', $menu, 'the script listens for nothing');
     }
 
     /** Without the GraphQL companion the menu asks for no panel. */
