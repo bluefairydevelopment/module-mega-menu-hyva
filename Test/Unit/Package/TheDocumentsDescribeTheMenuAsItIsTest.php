@@ -133,24 +133,102 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
     }
 
     /**
-     * M2MAP-1246: the menu does not name its cache id, so while Category Permissions are on nobody keeps its panels. It
-     * must not send it: a kept id would open the old customer group's answer after a logout.
+     * M2MAP-1254: with Category Permissions on, a cache in front of the store keeps the panels, because the menu names
+     * its cache id. The documents said that every panel is built.
      */
-    public function testTheDocumentsSayThatNoPanelIsKeptWithCategoryPermissionsOn(): void
+    public function testTheDocumentsSayWhoKeepsThePanelsWithCategoryPermissionsOn(): void
     {
-        self::assertStringNotContainsStringIgnoringCase(
-            'X-Magento-Cache-Id',
-            $this->read(self::TEMPLATES . 'desktop.phtml'),
-            'the menu names its cache id'
-        );
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString("headers['X-Magento-Cache-Id'] = panelId;", $menu, 'the menu has changed');
+        self::assertStringContainsString("const PANEL_ID_KEY = 'bluefairy-megamenu-panels';", $menu);
         foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
+            self::assertDoesNotMatchRegularExpression(
+                '/Category Permissions are on, (?:every|each|the) panels?|The panels are not: each one/i',
+                $this->read($document),
+                $document
+            );
             self::assertMatchesRegularExpression(
-                '/while (?:Adobe Commerce\'s )?Category Permissions are on, (?:every panel|the panels are|each panel)/i',
+                '/Varnish or (?:a CDN such as )?Fastly keeps the panels for each customer group/',
+                $this->read($document),
+                $document
+            );
+            self::assertMatchesRegularExpression(
+                "/Magento's built-in page cache keeps (?:none of them|no panels)/",
                 $this->read($document),
                 $document
             );
         }
-        self::assertStringContainsString('`graphql/session/disable`', $this->read('README.md'));
+    }
+
+    /**
+     * M2MAP-1254: a panel for another customer group than the page's is not shown. The README said that signed-in
+     * customers get a guest's panels where GraphQL does not use the session, also with Category Permissions on.
+     */
+    public function testTheDocumentsSayWhenThePlainLinksShowWithCategoryPermissionsOn(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString(
+            "if (group && group !== this.pageGroup) {",
+            $menu,
+            'the menu has changed'
+        );
+        self::assertStringContainsString("this.graphqlPath = ''; this.keepPanelId('');", $menu, 'the menu has changed');
+        foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
+            $text = $this->read($document);
+            self::assertMatchesRegularExpression(
+                '/`graphql\/session\/disable` is 1\)[^`]{0,3}signed-in customers (?:then )?always see the plain links/i',
+                $text,
+                $document
+            );
+            self::assertDoesNotMatchRegularExpression(
+                "/(?:of|for) a guest\b[^.]*Category Permissions|a guest's panels?\b[^.]*Category Permissions/i",
+                $text,
+                $document
+            );
+            self::assertStringContainsString('until the next page is loaded', $text, $document);
+        }
+    }
+
+    /** M2MAP-1254: after a visit to another tab or window the menu asks for one panel without the cache id. */
+    public function testTheDocumentsSayWhichPanelsMagentoStillBuilds(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString('@blur.window="onLeave"', $menu, 'the menu has changed');
+        foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
+            $text = $this->read($document);
+            self::assertStringContainsString(
+                'After the shopper has been in another tab or window, Magento builds the next panel',
+                $text,
+                $document
+            );
+            self::assertStringContainsString(
+                'customer group, store view, currency and tax rate are the same, '
+                    . 'and with Adobe Commerce B2B their company too',
+                $text,
+                $document
+            );
+        }
+    }
+
+    /** M2MAP-1254: the menu needs both headers, which something in front of the store can remove. */
+    public function testTheReadmeNamesTheHeadersTheMenuReads(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        preg_match_all("/response\.headers\.get\('([^']+)'\)/", $menu, $read);
+        self::assertCount(2, $read[1], 'the menu has changed');
+        preg_match('/removes response headers, let (.*?) through/', $this->read('README.md'), $named);
+        foreach ($read[1] as $header) {
+            self::assertStringContainsString('`' . $header . '`', $named[1] ?? '');
+        }
+    }
+
+    /** M2MAP-1254: a merchant has to tell shoppers what their browser stores. */
+    public function testTheReadmeNamesWhatTheBrowserKeeps(): void
+    {
+        self::assertStringContainsString(
+            "in the browser's session storage, under `bluefairy-megamenu-panels`",
+            $this->read('README.md')
+        );
     }
 
     /** The labels of the core module's forms, which are not in this package. */

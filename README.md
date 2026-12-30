@@ -282,8 +282,8 @@ query MegaMenuPanel($categoryId: Int!) {
 **Query Behavior:**
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links). For 15 seconds the menu does not ask for that panel again; the first opening after that does.
-- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. While Adobe Commerce's Category Permissions are on, every panel is built for its request, because the menu differs between customer groups. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
-- **Session**: The answer is for the shopper who is signed in to the store. If your store does not use the session for GraphQL (`graphql/session/disable` is 1), the panels are those of a guest: prices, and with Category Permissions the categories too.
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. While Adobe Commerce's Category Permissions are on, the menu differs between customer groups, and only Varnish or a CDN such as Fastly keeps panels, for each group its own: see **Category Permissions** below. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Session**: The answer is for the shopper who is signed in to the store. If your store does not use the session for GraphQL (`graphql/session/disable` is 1), every panel is made for a guest, with a guest's prices. While Category Permissions are on, a signed-in customer then sees the plain links of the page instead of the panels.
 - **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu, which is there only when **BlueFairy_MegaMenuGraphQl** is enabled), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
@@ -297,8 +297,23 @@ While **Stores → Configuration → Catalog → Catalog → Category Permission
 
 - To show a subcategory to a group, allow its parent category for that group too.
 - The panels need the GraphQL companion 2.2 or later. Featured products and prices that are hidden from the group are left out of them, also those of a product widget in a featured CMS block.
-- The pages of the store are cached as before. The panels are not: each one is built for its request.
-- After you switch the permissions on or off, flush the page cache.
+- The pages of the store are cached as before.
+- **Varnish or Fastly keeps the panels for each customer group.** The first panel a shopper opens in a browser tab is built by Magento. With its answer Magento gives a cache id (`X-Magento-Cache-Id`), and the menu sends this id with the next panels. The cache then answers with what another shopper with the same id has opened before. Shoppers have the same id when their customer group, store view, currency and tax rate are the same, and with Adobe Commerce B2B their company too. Panels with featured products or a CMS block are built for each request, as without the permissions.
+- After the shopper has been in another tab or window, Magento builds the next panel, because they may have signed in or out there. The same happens after Back to a page the browser kept, and after a click into an embedded frame such as a video or chat.
+- With Hyvä's Speculation Rules set to Prerender, Magento also builds the first panel of each prerendered page; Hyvä's default, Prefetch, does not do this.
+- A page that the browser fetched before a login or logout is still that earlier page.
+- Magento's built-in page cache keeps no panels while the permissions are on. For a busy store, use Varnish or a CDN.
+- **A page shows no panel that was made for another customer group.** The page and each panel say for which group they were made, as a hash that only your store can make. If they differ, the page shows its plain links instead of all its panels, until the shopper loads the next page. This happens when:
+  - the shopper has signed in or out in another tab;
+  - you have moved the customer to another group. Magento gives them the pages of the new group from their next login or sent form on, for example when they put a product in the cart. Until then, panels that the cache keeps for the old group can still show, as the page does;
+  - Magento's cookie `X-Magento-Vary` has expired before the session, so the customer gets a guest's pages;
+  - the store remembers a shopper who is not signed in (Persistent Shopping Cart), and the page is for their group but the panel for a guest;
+  - your store does not use the session for GraphQL (`graphql/session/disable` is 1). Signed-in customers then always see the plain links.
+- A theme with its own copy of an older `desktop.phtml` does not compare the groups. Take over the new file.
+- If a proxy or CDN in front of the store removes response headers, let `X-Magento-Cache-Id` and `X-BlueFairy-Menu-Group` through. Without the second one the menu cannot compare the groups.
+- Category Permissions take categories out of the menu, but they do not make their names a secret. Do not put confidential names in a menu.
+- The menu keeps the cache id and a marker of the page in the browser's session storage, under `bluefairy-megamenu-panels`. The browser deletes it when the tab is closed. It holds no name, address or customer number, and a page that is loaded after a login, a logout or a change of the currency or the store view does not use it. If the browser allows no storage, every panel is built by Magento.
+- After you switch the permissions on or off, or change the encryption key of the store, flush the page cache.
 
 On Magento Open Source this changes nothing.
 
@@ -382,6 +397,7 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 - The fallback (plain child links) is displayed if the GraphQL query fails (a GraphQL error or a network error) or has no answer after 8 seconds. The menu asks again when the panel opens 15 seconds later or more.
 - Without **BlueFairy_MegaMenuGraphQl** the panels always show these links, and the menu sends no request.
 - Open the answer of the `/graphql` request in the Network tab. An `errors` entry is a GraphQL error; `megaMenuPanel: null` means there is no panel for this category. Neither writes to the browser console.
+- With Adobe Commerce's Category Permissions on, compare the header `X-BlueFairy-Menu-Group` of that answer with `data-customer-group` on the menu's outer element. If they differ, the panel was made for another customer group, and the page shows plain links until the next page is loaded: see **Category Permissions** above.
 - `[MegaMenu] panel fetch failed` in the browser console means a network error, or an answer that is not JSON, such as an error page of the server or a firewall.
 
 **CMS block content not rendering**

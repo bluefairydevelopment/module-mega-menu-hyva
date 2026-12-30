@@ -10,6 +10,7 @@
         <sequence>
             <module name="BlueFairy_MegaMenu"/>
             <module name="Hyva_Theme"/>
+            <module name="Magento_Customer"/>
         </sequence>
     </module>
 </config>
