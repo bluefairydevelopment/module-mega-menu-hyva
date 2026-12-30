@@ -19,6 +19,9 @@ const browser = {
     clientWidth: 1280,
     // How far the page's clock is ahead, in milliseconds.
     later: 0,
+    // What the browser keeps for the tab; undefined where it keeps nothing.
+    storage: undefined,
+    storageAsked: 0,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
@@ -49,7 +52,11 @@ function loadComponents() {
         window: {
             matchMedia: () => ({ matches: true }),
             innerHeight: 700,
-            location: browser.location
+            location: browser.location,
+            get sessionStorage() {
+                browser.storageAsked += 1;
+                return browser.storage;
+            }
         },
         document: {
             documentElement: {
@@ -443,7 +450,7 @@ test('a panel is asked for with GET, the Store header and no copy in the browser
     const address = new URL(url, 'https://shop.example');
     assert.equal(options.method ?? 'GET', 'GET');
     assert.equal(options.body, undefined);
-    // Nothing about the shopper: the store decides from the session which answers a cache may keep.
+    // The page has no version, as on every store without Category Permissions: nothing about the shopper is sent.
     assert.deepEqual(Object.entries(options.headers), [['Store', 'en']]);
     assert.deepEqual([...address.searchParams.keys()].sort(), ['query', 'variables']);
     assert.equal(options.cache, 'no-store');
@@ -528,6 +535,135 @@ test('a panel without an answer shows the plain links after 8 seconds, and asks 
     it.toggle();
     assert.equal(asks, 3, 'a loaded panel is asked for again');
     browser.later = 0;
+});
+
+/** The storage of a browser tab. */
+function tabStorage() {
+    const kept = new Map();
+    return {
+        kept,
+        getItem: (key) => kept.get(key) ?? null,
+        setItem: (key, value) => kept.set(key, String(value)),
+        removeItem: (key) => kept.delete(key)
+    };
+}
+
+const PANEL = { data: { megaMenuPanel: { columns: [], featured: null } } };
+
+/**
+ * Open a panel on a page of this version and group, which the store answers with these headers.
+ *
+ * What the menu sent as the cache id, and whether the shopper sees the panel or the plain links.
+ */
+async function openOn(page, answer, body = PANEL) {
+    const r = components.megaMenuDesktop();
+    r.$root = {
+        dataset: { storeCode: 'en', graphqlUrl: '/graphql/', loadingText: 'Loading', ...page },
+        querySelectorAll: () => []
+    };
+    r.init();
+    const { it } = item(r, 7);
+    let sent;
+    browser.fetch = async (url, { headers }) => {
+        sent = headers;
+        const { Store, ...others } = headers;
+        assert.equal(Store, 'en');
+        return {
+            headers: { get: (name) => new Map(Object.entries(answer)).get(name) ?? null },
+            json: async () => body
+        };
+    };
+    it.toggle();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(sent, 'the menu asked for nothing');
+    return {
+        id: sent['X-Magento-Cache-Id'],
+        headers: Object.entries(sent),
+        shows: it.panelLoaded() ? 'panel' : (it.panelFailed() ? 'links' : 'nothing')
+    };
+}
+
+const TRADE = { pageVersion: 'version of trade', customerGroup: 'hash of trade' };
+const GUEST = { pageVersion: 'version of guests', customerGroup: 'hash of guests' };
+const forTrade = (id) => ({ 'X-BlueFairy-Menu-Group': 'hash of trade', 'X-Magento-Cache-Id': id });
+const forGuests = (id) => ({ 'X-BlueFairy-Menu-Group': 'hash of guests', 'X-Magento-Cache-Id': id });
+
+test('the first panel is asked for without a cache id, the next ones with the id of its answer', async () => {
+    browser.storage = tabStorage();
+    const first = await openOn(TRADE, forTrade('id-1'));
+    assert.deepEqual(first.headers, [['Store', 'en']]);
+    assert.equal(first.shows, 'panel');
+    // On the next page too: the tab keeps the id.
+    const second = await openOn(TRADE, forTrade('id-1'));
+    assert.deepEqual(second.headers, [['Store', 'en'], ['X-Magento-Cache-Id', 'id-1']]);
+    assert.equal(second.shows, 'panel');
+});
+
+test('after a login or a logout the page has another version, and the kept id is not sent', async () => {
+    browser.storage = tabStorage();
+    await openOn(TRADE, forTrade('id-of-trade'));
+    assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).id, undefined);
+    assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).id, 'id-of-guests', 'control: its own id is sent');
+});
+
+test('an answer with another id than the one sent replaces the kept one', async () => {
+    browser.storage = tabStorage();
+    await openOn(TRADE, forTrade('id-1'));
+    assert.equal((await openOn(TRADE, forTrade('id-2'))).id, 'id-1');
+    assert.equal((await openOn(TRADE, forTrade('id-2'))).id, 'id-2');
+});
+
+test('an answer for another customer group shows the plain links, and no id is kept', async () => {
+    browser.storage = tabStorage();
+    // A guest's page is open, and the shopper has signed in in another tab.
+    assert.equal((await openOn(GUEST, forTrade('id-of-trade'))).shows, 'links');
+    assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).id, undefined, 'the id of the other group was kept');
+
+    await openOn(GUEST, forTrade('id-of-trade'));
+    assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).id, undefined, 'the id that led there is still kept');
+});
+
+test('an answer that names no group shows its panel, and no id is kept', async () => {
+    browser.storage = tabStorage();
+    const older = { 'X-Magento-Cache-Id': 'id-1' };
+    assert.equal((await openOn(TRADE, older)).shows, 'panel');
+    const next = await openOn(TRADE, older);
+    assert.equal(next.id, undefined);
+    assert.equal(next.shows, 'panel');
+});
+
+test('a page without a version sends what it always sent, and leaves the storage of the browser alone', async () => {
+    browser.storage = tabStorage();
+    browser.storageAsked = 0;
+    for (const answer of [{ 'X-Magento-Cache-Id': 'id-1' }, forTrade('id-1')]) {
+        const { headers, shows } = await openOn({}, answer);
+        assert.deepEqual(headers, [['Store', 'en']]);
+        assert.equal(shows, 'panel');
+    }
+    assert.equal(browser.storageAsked, 0);
+    await openOn(TRADE, forTrade('id-1'));
+    assert.ok(browser.storageAsked > 0, 'control: the storage is not counted');
+});
+
+test('a browser that keeps nothing shows the panels all the same', async () => {
+    const refuse = () => {
+        throw new Error('not allowed');
+    };
+    const full = { ...tabStorage(), setItem: refuse };
+    const blocked = { getItem: refuse, setItem: refuse, removeItem: refuse };
+    const damaged = tabStorage();
+    damaged.getItem = () => 'not what we wrote';
+    const foreign = tabStorage();
+    foreign.getItem = () => JSON.stringify({ version: TRADE.pageVersion, id: 'no\nheader' });
+    for (const [name, storage] of Object.entries({ missing: undefined, full, blocked, damaged, foreign })) {
+        browser.storage = storage;
+        for (const round of [1, 2]) {
+            const { id, shows } = await openOn(TRADE, forTrade('id-1'));
+            assert.equal(id, undefined, `${name}, ${round}`);
+            assert.equal(shows, 'panel', `${name}, ${round}`);
+        }
+    }
+    browser.storage = undefined;
 });
 
 test('without a GraphQL address the plain links show at once and nothing is asked for', () => {

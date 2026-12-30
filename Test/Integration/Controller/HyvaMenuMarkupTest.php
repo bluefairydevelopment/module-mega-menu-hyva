@@ -12,6 +12,7 @@ use BlueFairy\MegaMenu\Api\ChildOverrideRepositoryInterface;
 use BlueFairy\MegaMenu\Api\Data\ChildOverrideInterfaceFactory;
 use BlueFairy\MegaMenu\Api\MegaMenuRepositoryInterface;
 use BlueFairy\MegaMenu\Model\CacheTag;
+use BlueFairy\MegaMenu\Model\CatalogPermissions\Availability;
 use BlueFairy\MegaMenu\Model\Config;
 use BlueFairy\MegaMenu\Test\Integration\Helper\StorefrontMenu;
 use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
@@ -83,7 +84,11 @@ class HyvaMenuMarkupTest extends AbstractController
         $modules = $this->createStub(Manager::class);
         $modules->method('isEnabled')->willReturn($installed);
         $this->_objectManager->addSharedInstance(
-            new MenuSettings($this->_objectManager->get(Config::class), $modules),
+            new MenuSettings(
+                $this->_objectManager->get(Config::class),
+                $modules,
+                $this->_objectManager->get(Availability::class)
+            ),
             MenuSettings::class
         );
     }

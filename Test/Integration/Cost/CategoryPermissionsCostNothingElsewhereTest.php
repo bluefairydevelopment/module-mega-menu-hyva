@@ -17,6 +17,7 @@ use BlueFairy\MegaMenu\Test\Integration\Helper\ReadCounter;
 use BlueFairy\MegaMenu\Test\Integration\Helper\RestrictedMenu;
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\Config\MutableScopeConfigInterface;
+use Magento\Framework\Module\Manager;
 use Magento\Framework\View\DesignInterface;
 use Magento\Framework\View\Result\PageFactory;
 use Magento\Store\Model\ScopeInterface;
@@ -30,9 +31,10 @@ use PHPUnit\Framework\TestCase;
  * Source, not on Adobe Commerce with them switched off, and with them on only one query, for the featured products of
  * categories without subcategories.
  *
- * This package has no code for the permissions, and Adobe Commerce filters the category tree by itself: the only such
- * code in Hyvä's header is the core module's for featured products. The test with a featured product is also the proof
- * that the count sees a read for the permissions here, without which the zeros of the others would say nothing.
+ * Adobe Commerce filters the category tree by itself. The code for the permissions in Hyvä's header is the core
+ * module's for featured products, and this package's two values that say which version of the page this is
+ * (M2MAP-1254), which are worked out from the session without a read. The test with a featured product is also the
+ * proof that the count sees a read for the permissions here, without which the zeros of the others would say nothing.
  * All reads are compared too, with the same menus built by our own code when it is told that there are no permissions.
  *
  * @magentoAppArea frontend
@@ -153,6 +155,13 @@ class CategoryPermissionsCostNothingElsewhereTest extends TestCase
         $page->addHandle(['default', 'hyva_default', 'cms_index_index']);
         $block = $page->getLayout()->getBlock('topmenu_generic');
         self::assertNotFalse($block);
-        self::assertStringContainsString(RestrictedMenu::OPEN_CHILD, $block->toHtml());
+        $html = $block->toHtml();
+        self::assertStringContainsString(RestrictedMenu::OPEN_CHILD, $html);
+        self::assertSame(
+            $this->objectManager->get(Availability::class)->areOn()
+                && $this->objectManager->get(Manager::class)->isEnabled('BlueFairy_MegaMenuGraphQl'),
+            str_contains($html, ' data-page-version="'),
+            'the version of the page is worked out where it is not needed, or the reads for it are not in the count'
+        );
     }
 }
