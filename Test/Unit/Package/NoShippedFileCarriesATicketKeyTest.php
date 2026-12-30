@@ -23,11 +23,12 @@ use SplFileInfo;
 #[CoversNothing]
 class NoShippedFileCarriesATicketKeyTest extends TestCase
 {
-    /** Tests, tools and what git ignores do not ship; CHANGELOG.md names tickets in the entries of old releases. */
-    private const NOT_READ = ['Test', 'vendor', 'node_modules', 'CHANGELOG.md'];
+    /** Tests, tools and what git ignores do not ship. */
+    private const NOT_READ = ['Test', 'vendor', 'node_modules'];
 
     /** Files that must be among those read. */
     private const MUST_BE_READ = [
+        'CHANGELOG.md',
         'Model/HyvaNavigationSource.php',
         'etc/di.xml',
         'view/frontend/layout/hyva_default.xml',
