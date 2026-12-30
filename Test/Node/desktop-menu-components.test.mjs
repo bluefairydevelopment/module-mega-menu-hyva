@@ -5,7 +5,7 @@
  * Under Hyvä's strict CSP the template may only name properties and methods, so the logic the
  * attributes used to hold lives in these methods. Run: node --test MegaMenuHyva/Test/Node/*.test.mjs
  */
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -24,8 +24,15 @@ const browser = {
     storageAsked: 0,
     // Whether the shopper is in this window.
     hasFocus: true,
+    // What holds the keyboard focus.
+    focused: null,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
+
+afterEach(() => {
+    browser.later = 0;
+    browser.focused = null;
+});
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
 const timers = new Map();
@@ -66,7 +73,9 @@ function loadComponents() {
                     return browser.clientWidth;
                 }
             },
-            activeElement: null,
+            get activeElement() {
+                return browser.focused;
+            },
             hasFocus: () => browser.hasFocus,
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
@@ -536,7 +545,6 @@ test('a panel without an answer shows the plain links after 8 seconds, and asks 
     it.toggle();
     it.toggle();
     assert.equal(asks, 3, 'a loaded panel is asked for again');
-    browser.later = 0;
 });
 
 /** The storage of a browser tab. */
@@ -801,6 +809,25 @@ test('after a logout in another tab the open page shows its plain links and asks
     }
     browser.later = 0;
     assert.equal((await openOn(GUEST, forGuests('id-of-guests'))).shows, 'panel', 'control: the next page asks');
+});
+
+test('a panel that is taken away hands the keyboard focus in it to the button of its item', async () => {
+    browser.storage = tabStorage();
+    const menu = menuOf(TRADE);
+    let focused = 0;
+    const button = {
+        focus: () => {
+            focused += 1;
+        }
+    };
+    const entry = { querySelector: (selector) => (selector === 'button.level-0' ? button : null) };
+    const content = { closest: (selector) => (selector === 'li.level-0' ? entry : null) };
+    browser.focused = { closest: (selector) => (selector === '.megamenu-panel-loaded' ? content : null) };
+
+    await openIn(menu, 1, forTrade('id-1'));
+    assert.equal(focused, 0, 'control: an answer for the group of the page moves nothing');
+    await openIn(menu, 2, forGuests('id-of-guests'));
+    assert.equal(focused, 1, 'the focus is lost with the panel, and Escape does not reach its button');
 });
 
 test('a panel that comes after an answer for another group is not shown', async () => {

@@ -733,6 +733,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         // shows its own plain links from now on, and asks for nothing more.
                         this.graphqlPath = '';
                         this.keepPanelId('');
+                        // Loaded panels go with it: the focus on a link in one moves to its button.
+                        const lost = document.activeElement?.closest('.megamenu-panel-loaded');
+                        lost?.closest('li.level-0').querySelector('button.level-0').focus();
                     }
                     if (!this.graphqlPath) {
                         controller.abort();
