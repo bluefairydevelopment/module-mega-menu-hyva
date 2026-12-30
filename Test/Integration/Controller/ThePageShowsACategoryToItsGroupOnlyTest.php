@@ -104,27 +104,20 @@ class ThePageShowsACategoryToItsGroupOnlyTest extends AbstractController
             $this->_objectManager->get(IndexerRegistry::class)->get('catalog_category_flat')->reindexAll();
         }
         $this->shoppers->signIn($group);
+        // Signing in put the group here too; on a real page Magento does, from the session.
+        $this->_objectManager->get(HttpContext::class)->_resetState();
         $this->dispatch('/');
 
         $body = (string) $this->getResponse()->getBody();
+        $names = $group === Shoppers::TRADE ? RestrictedMenu::FOR_TRADE : RestrictedMenu::FOR_ALL;
         foreach (['megaMenuDesktop' => 'desktop', 'megaMenuMobile' => 'phone'] as $component => $where) {
             $start = strpos($body, 'x-data="' . $component . '"');
             self::assertNotFalse($start, 'no Hyvä ' . $where . ' menu');
             $menu = substr($body, $start, (int) strpos($body, '</nav>', $start) - $start);
-            $names = $group === Shoppers::TRADE ? RestrictedMenu::FOR_TRADE : RestrictedMenu::FOR_ALL;
-            if ($where === 'desktop') {
-                // The subcategories are in the panels, which the browser asks megaMenuPanel for.
-                $names = array_values(array_intersect($names, [RestrictedMenu::TRADE, RestrictedMenu::OPEN]));
-                self::assertSame($names, array_values(array_intersect(
-                    RestrictedMenu::namesIn($menu),
-                    [RestrictedMenu::TRADE, RestrictedMenu::OPEN]
-                )), $where);
-                continue;
-            }
+            // Of the desktop menu too: the plain links for a panel that cannot load name the subcategories.
             self::assertSame($names, RestrictedMenu::namesIn($menu), $where);
         }
-        $shown = $group === Shoppers::TRADE ? RestrictedMenu::FOR_TRADE : RestrictedMenu::FOR_ALL;
-        foreach (array_diff(RestrictedMenu::FOR_TRADE, $shown) as $hidden) {
+        foreach (array_diff(RestrictedMenu::FOR_TRADE, $names) as $hidden) {
             self::assertStringNotContainsString(RestrictedMenu::urlKey($hidden) . '-', $body, 'its link is on the page');
         }
         // The page cache, Magento's own or Varnish, keeps a page for each customer group in this context.
@@ -136,22 +129,38 @@ class ThePageShowsACategoryToItsGroupOnlyTest extends AbstractController
     }
 
     /**
+     * @return array<string, array{int, string[], string}> what the shopper sees at first, and what is allowed later
+     */
+    public static function keptMenus(): array
+    {
+        return [
+            'of a guest' => [Shoppers::GUEST, RestrictedMenu::FOR_ALL, RestrictedMenu::TRADE],
+            'of a trade customer' => [Shoppers::TRADE, RestrictedMenu::FOR_TRADE, RestrictedMenu::OPEN_CHILD],
+        ];
+    }
+
+    /**
      * Hyvä's header is never block-cached: the page, or with Varnish the menu's fragment, is what is kept.
      *
+     * The save of a category purges its own tag as well, which a menu that shows the category has. So only the purges by
+     * a tag of the mega menu count here: they alone reach a menu that did not show it.
+     *
+     * @param string[] $names
      * @magentoCache block_html enabled
      * @magentoCache full_page enabled
      */
-    public function testAChangedPermissionDropsTheKeptMenu(): void
+    #[DataProvider('keptMenus')]
+    public function testAChangedPermissionDropsTheKeptMenu(int $group, array $names, string $allowedLater): void
     {
         $this->menu->create();
         VarnishPurges::useVarnish();
-        $this->shoppers->signIn(Shoppers::GUEST);
+        $this->shoppers->signIn($group);
         $this->getRequest()->setParams([
             'blocks' => '["topmenu_generic"]',
             'handles' => $this->_objectManager->get(Base64Json::class)->serialize(['default', 'hyva_default']),
         ]);
         $this->dispatch('/page_cache/block/esi');
-        self::assertSame(RestrictedMenu::FOR_ALL, RestrictedMenu::namesIn((string) $this->getResponse()->getBody()));
+        self::assertSame($names, RestrictedMenu::namesIn((string) $this->getResponse()->getBody()));
         $header = $this->getResponse()->getHeader('X-Magento-Tags');
         $tags = $header ? (string) $header->getFieldValue() : '';
 
@@ -159,12 +168,24 @@ class ThePageShowsACategoryToItsGroupOnlyTest extends AbstractController
             $this->menu->id(RestrictedMenu::OPEN_CHILD),
             [CategoryPermissions::EVERY_GROUP => CategoryPermissions::DENY]
         ));
-        self::assertTrue(VarnishPurges::drop($hidden, $tags), 'hidden later: stays in Varnish');
+        self::assertTrue(VarnishPurges::drop(self::ofTheMegaMenu($hidden), $tags), 'hidden later: stays in Varnish');
 
         $allowed = VarnishPurges::during(fn () => CategoryPermissions::set(
-            $this->menu->id(RestrictedMenu::TRADE),
+            $this->menu->id($allowedLater),
             [CategoryPermissions::EVERY_GROUP => CategoryPermissions::ALLOW]
         ));
-        self::assertTrue(VarnishPurges::drop($allowed, $tags), 'allowed later: stays in Varnish');
+        self::assertTrue(VarnishPurges::drop(self::ofTheMegaMenu($allowed), $tags), 'allowed later: stays in Varnish');
+    }
+
+    /**
+     * @param string[] $patterns
+     * @return string[] those that name a tag of the mega menu
+     */
+    private static function ofTheMegaMenu(array $patterns): array
+    {
+        return array_values(array_filter(
+            $patterns,
+            static fn (string $pattern): bool => str_contains($pattern, CacheTag::SENTINEL)
+        ));
     }
 }

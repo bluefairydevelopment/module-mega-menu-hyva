@@ -132,6 +132,27 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         self::assertSame(2, preg_match_all('/`default\.xml`.*?is not used, also while/', $this->read('README.md')));
     }
 
+    /**
+     * M2MAP-1246: the menu does not name its cache id, so while Category Permissions are on nobody keeps its panels. It
+     * must not send it: a kept id would open the old customer group's answer after a logout.
+     */
+    public function testTheDocumentsSayThatNoPanelIsKeptWithCategoryPermissionsOn(): void
+    {
+        self::assertStringNotContainsStringIgnoringCase(
+            'X-Magento-Cache-Id',
+            $this->read(self::TEMPLATES . 'desktop.phtml'),
+            'the menu names its cache id'
+        );
+        foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
+            self::assertMatchesRegularExpression(
+                '/while (?:Adobe Commerce\'s )?Category Permissions are on, (?:every panel|the panels are|each panel)/i',
+                $this->read($document),
+                $document
+            );
+        }
+        self::assertStringContainsString('`graphql/session/disable`', $this->read('README.md'));
+    }
+
     /** The labels of the core module's forms, which are not in this package. */
     public function testNoDocumentGivesAFieldANameTheAdminDoesNotShow(): void
     {
