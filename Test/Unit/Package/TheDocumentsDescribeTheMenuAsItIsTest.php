@@ -138,7 +138,13 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
             $text = $this->read($document);
             self::assertStringNotContainsString('featured products or a CMS block', $text, $document);
-            self::assertStringContainsString('with a CMS block that has a widget', $text, $document);
+            $named = substr_count($text, 'with a CMS block that has a widget');
+            self::assertGreaterThan(0, $named, $document);
+            self::assertSame(
+                $named,
+                substr_count($text, 'with a CMS block that has a widget or another code in double braces'),
+                $document . ' names only a widget: a CDN rule could keep the prices of another code'
+            );
             self::assertMatchesRegularExpression('/only text, pictures and links is kept/', $text, $document);
         }
         self::assertStringContainsString('not written as `{{...}}`, cannot be recognised', $this->read('README.md'));
