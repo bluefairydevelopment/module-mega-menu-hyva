@@ -94,6 +94,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     <?php if ($pageVersion !== null): ?>
     data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
     data-customer-group="<?= $escaper->escapeHtmlAttr($pageVersion->customerGroup()) ?>"
+    @blur.window="onLeave"
+    @visibilitychange.document="onLeave"
+    @pageshow.window="onLeave"
     <?php endif; ?>
     data-loading-text="<?= $escaper->escapeHtmlAttr(__('Loading menu content')) ?>"
     class="z-20 navigation hidden lg:flex"
@@ -502,18 +505,25 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             panelCacheTimes: {},
             panelFetching: {},
             storeCode: '',
-            // Empty when the store has nothing that answers: the panels show the plain links.
+            // Empty when nothing answers, or not for this page: the panels show the plain links.
             graphqlPath: '',
             loadingText: '',
             // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
             // login, a logout, the currency and the store view; the group is the one the page was made for.
             pageVersion: '',
             pageGroup: '',
+            // How often the shopper has left this window: they may have signed in or out in another one meanwhile.
+            departures: 0,
+            // The number of departures for which the session is known to be the page's. None for a page opened behind.
+            knownVisit: -1,
             init() {
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
                 this.pageVersion = this.$root.dataset.pageVersion || '';
                 this.pageGroup = this.$root.dataset.customerGroup || '';
+                if (this.pageVersion && document.hasFocus()) {
+                    this.knownVisit = 0;
+                }
                 // The path alone: the request goes to the scheme and host the page was opened with.
                 const url = this.$root.dataset.graphqlUrl;
                 this.graphqlPath = url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : '';
@@ -579,7 +589,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // Actual panel close is handled by megaMenuDesktopItem.close() on the <li>.
             close() {},
             isPanelLoaded(itemId) {
-                if (!this.panelCache[itemId]) return false;
+                if (!this.graphqlPath || !this.panelCache[itemId]) return false;
                 if (Date.now() - (this.panelCacheTimes[itemId] || 0) > PANEL_TTL_MS) {
                     delete this.panelCache[itemId];
                     delete this.panelCacheTimes[itemId];
@@ -684,17 +694,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     // As above. An id that stays is of no use to another version of the page.
                 }
             },
-            // False for an answer that was made for another customer group than the page: the shopper has signed in or
-            // out in another tab, or was moved to another group. Only the id of an answer for the page's own group is
-            // kept, and none when the answer names no group.
-            isForThisPage(response) {
-                if (!this.pageVersion) {
-                    return true;
+            // Another tab or window has the shopper, or the browser brings the page back as it was left.
+            onLeave(event) {
+                if (event.type !== 'pageshow' || event.persisted) {
+                    this.departures += 1;
                 }
-                const group = response.headers.get('X-BlueFairy-Menu-Group');
-                const isOurs = group === this.pageGroup;
-                this.keepPanelId(isOurs ? response.headers.get('X-Magento-Cache-Id') : '');
-                return isOurs || !group;
             },
             // Without an answer in 8 seconds, or with a refusal, the panel shows the plain links. That holds
             // until the first opening after PANEL_RETRY_MS, which asks again.
@@ -709,7 +713,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         + '?query=' + encodeURIComponent(PANEL_QUERY.replace(/\s+/g, ' ').trim())
                         + '&variables=' + encodeURIComponent(JSON.stringify({ categoryId: itemId }));
                     const headers = this.storeCode ? { Store: this.storeCode } : {};
-                    const panelId = this.keptPanelId();
+                    // No visit while another window has the focus. The id goes along only while the session is known;
+                    // without it Magento answers, for the session of now.
+                    const visit = this.pageVersion && document.hasFocus() ? this.departures : null;
+                    const panelId = visit === this.knownVisit ? this.keptPanelId() : '';
                     if (panelId) {
                         headers['X-Magento-Cache-Id'] = panelId;
                     }
@@ -720,12 +727,25 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         cache: 'no-store',
                         signal: controller.signal
                     });
-                    if (!this.isForThisPage(response)) {
-                        // The plain links are the page's own.
-                        this.panelErrors[itemId] = Date.now();
+                    const group = this.pageVersion ? response.headers.get('X-BlueFairy-Menu-Group') : '';
+                    if (group && group !== this.pageGroup) {
+                        // The shopper has signed in or out elsewhere, or was moved to another customer group. The page
+                        // shows its own plain links from now on, and asks for nothing more.
+                        this.graphqlPath = '';
+                        this.keepPanelId('');
+                    }
+                    if (!this.graphqlPath) {
+                        controller.abort();
                         return;
                     }
                     const data = await response.json();
+                    // A failure says nothing about the id. An answer that names no group is an older companion's.
+                    if (this.pageVersion && response.ok && data.data && !data.errors) {
+                        this.keepPanelId(group ? response.headers.get('X-Magento-Cache-Id') : '');
+                        if (group && visit === this.departures) {
+                            this.knownVisit = visit;
+                        }
+                    }
                     if (data.errors || !data.data || !data.data.megaMenuPanel) {
                         this.panelErrors[itemId] = Date.now();
                     } else {
