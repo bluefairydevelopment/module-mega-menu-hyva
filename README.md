@@ -299,7 +299,9 @@ While **Stores → Configuration → Catalog → Catalog → Category Permission
 - The panels need the GraphQL companion 2.2 or later. Featured products and prices that are hidden from the group are left out of them, also those of a product widget in a featured CMS block.
 - The pages of the store are cached as before.
 - **Varnish or Fastly keeps the panels for each customer group.** The first panel a shopper opens in a browser tab is built by Magento. With its answer Magento gives a cache id (`X-Magento-Cache-Id`), and the menu sends this id with the next panels. The cache then answers with what another shopper with the same id has opened before. Shoppers have the same id when their customer group, store view, currency and tax rate are the same, and with Adobe Commerce B2B their company too. Panels with featured products or a CMS block are built for each request, as without the permissions.
-- After the shopper has been in another tab or window, Magento builds the next panel, because they may have signed in or out there.
+- After the shopper has been in another tab or window, Magento builds the next panel, because they may have signed in or out there. The same happens after Back to a page the browser kept, and after a click into an embedded frame such as a video or chat.
+- With Hyvä's Speculation Rules set to Prerender, Magento also builds the first panel of each prerendered page; Hyvä's default, Prefetch, does not do this.
+- A page that the browser fetched before a login or logout is still that earlier page.
 - Magento's built-in page cache keeps no panels while the permissions are on. For a busy store, use Varnish or a CDN.
 - **A page shows no panel that was made for another customer group.** The page and each panel say for which group they were made, as a hash that only your store can make. If they differ, the page shows its plain links instead of all its panels, until the shopper loads the next page. This happens when:
   - the shopper has signed in or out in another tab;
@@ -309,7 +311,7 @@ While **Stores → Configuration → Catalog → Catalog → Category Permission
   - your store does not use the session for GraphQL (`graphql/session/disable` is 1). Signed-in customers then always see the plain links.
 - A theme with its own copy of an older `desktop.phtml` does not compare the groups. Take over the new file.
 - If a proxy or CDN in front of the store removes response headers, let `X-Magento-Cache-Id` and `X-BlueFairy-Menu-Group` through. Without the second one the menu cannot compare the groups.
-- Category Permissions take categories out of the menu, but they do not make their names a secret: whoever knows the cache id of a group can read the panels kept for it. Magento's cache works this way. Do not put confidential names in a menu.
+- Category Permissions take categories out of the menu, but they do not make their names a secret. Do not put confidential names in a menu.
 - The menu keeps the cache id and a marker of the page in the browser's session storage, under `bluefairy-megamenu-panels`. The browser deletes it when the tab is closed. It holds no name, address or customer number, and a page that is loaded after a login, a logout or a change of the currency or the store view does not use it. If the browser allows no storage, every panel is built by Magento.
 - After you switch the permissions on or off, or change the encryption key of the store, flush the page cache.
 
