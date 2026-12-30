@@ -161,7 +161,7 @@ This package had no `*` requirement to correct. Update all three packages togeth
 ### Fixed
 - **Desktop: Escape now returns focus to the menu button on themes that listen for Escape on the whole page.** A
   header search that refocuses its own button on any Escape moved focus there after the panel closed. An Escape that
-  closes a panel now stops at the menu; with no panel open it still reaches the page. (BFDPROD-131)
+  closes a panel now stops at the menu; with no panel open it still reaches the page.
 
 ## 2.1.0 — 2026-10-29
 
@@ -169,7 +169,7 @@ This package had no `*` requirement to correct. Update all three packages togeth
 - **Desktop: each category that opens a panel is now one button.** Its name and its chevron used to be two controls - a
   link to the category page and a separate chevron button - which gave two targets side by side and two Tab stops. Now
   the whole item opens the panel; the chevron points down when closed and turns up when open. Enter, Space or a click
-  opens it, Escape closes it and returns focus to it. (BFDPROD-131)
+  opens it, Escape closes it and returns focus to it.
 - **Desktop: every panel starts with "See all <category>"**, the link to the category page, as the mobile menu does.
   Categories without a panel or children, CMS Page items and Custom Link items are still plain links.
 - The open panel's element is in the page (hidden) while closed, so the button's `aria-controls` always names it; the
@@ -193,16 +193,16 @@ Documentation only. The 2.0.0 release notes are corrected; no code change. 2.0.1
 ## 2.0.0 — 2026-10-13
 
 Released with the core 2.0.0 (a major release: its `@api` `MegaMenuItemInterface` gained `getTitle()` /
-`setTitle()`); requires the core `^2.0`. Update all three packages together. (M2MAP-688)
+`setTitle()`); requires the core `^2.0`. Update all three packages together.
 
 The Hyvä dependency of the mega menu now lives here, not in the core module. No change to what a Hyvä store
 renders apart from the items below.
 
 ### Added
 - **CMS Page and Custom Link items show on Hyvä** - desktop bar and mobile menu - as plain top-level links after the
-  categories, with their label. A new menu row or a child override shows at once. (M2MAP-690)
+  categories, with their label. A new menu row or a child override shows at once.
 - **The phone banner shows an uploaded featured image** and links to the row's Custom URL, else the category;
-  the desktop panel's picture comes over GraphQL. (M2MAP-691)
+  the desktop panel's picture comes over GraphQL.
 - **Keyboard: the chevron alone opens the loaded panel.** Tab to the chevron and press Enter or Space, or click it
   with no hover first, and the panel's content loads; before, only hovering loaded it and the keyboard got an endless
   loading skeleton.
@@ -232,14 +232,13 @@ renders apart from the items below.
 Release-gate tooling + one template hardening.
 
 ### Added
-- Package-level `phpstan.neon.dist` and `phpcs.xml.dist` Gate 1 configs. (M2MAP-601)
-- Covered by the repository's pre-push release gate. (M2MAP-591)
+- Package-level `phpstan.neon.dist` and `phpcs.xml.dist` Gate 1 configs.
+- Covered by the repository's pre-push release gate.
 
 ### Changed
 - Ported the canonical Tailwind `@source` gate test — globstar-aware coverage over
   this package's four-level-deep templates, plus comment-stripper and
   glob-exclusion controls — replacing the earlier single-substring check.
-  (M2MAP-612)
 - `desktop.phtml` derives its unique element id with SHA-256 instead of `md5()`
   (a cosmetic id; the Magento2 standard forbids `md5`).
 - `phpunit.xml` renamed to `phpunit.xml.dist`.
@@ -252,7 +251,7 @@ Pre-sale hardening + Hyvä build registration.
 - **Registration with Hyvä's Tailwind build** (`view/frontend/tailwind/module.css`,
   a `hyva_config_generate_before` observer, `events.xml`, and the PSR-4 autoload
   the package was missing), so this module's utility classes survive the theme
-  build instead of being silently purged. (M2MAP-230)
+  build instead of being silently purged.
 - A unit-test runner and a guard test that the Tailwind sources reach the build.
 
 ### Fixed
@@ -263,7 +262,7 @@ Pre-sale hardening + Hyvä build registration.
   they reach a style attribute.
 
 ### Security
-- Ships the proprietary Blue Fairy EULA (was OSL-3.0). (M2MAP-496)
+- Ships the proprietary Blue Fairy EULA (was OSL-3.0).
 
 ## 1.0.2 — 2026-08-12
 
