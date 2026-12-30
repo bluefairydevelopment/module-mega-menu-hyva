@@ -282,7 +282,7 @@ query MegaMenuPanel($categoryId: Int!) {
 **Query Behavior:**
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links). For 15 seconds the menu does not ask for that panel again; the first opening after that does.
-- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. While Adobe Commerce's Category Permissions are on, every panel is built for its request, because the menu differs between customer groups. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. While Adobe Commerce's Category Permissions are on, the menu differs between customer groups, and only Varnish or a CDN such as Fastly keeps panels, for each group its own: see **Category Permissions** below. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
 - **Session**: The answer is for the shopper who is signed in to the store. If your store does not use the session for GraphQL (`graphql/session/disable` is 1), the panels are those of a guest: prices, and with Category Permissions the categories too.
 - **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu, which is there only when **BlueFairy_MegaMenuGraphQl** is enabled), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
@@ -297,8 +297,12 @@ While **Stores → Configuration → Catalog → Catalog → Category Permission
 
 - To show a subcategory to a group, allow its parent category for that group too.
 - The panels need the GraphQL companion 2.2 or later. Featured products and prices that are hidden from the group are left out of them, also those of a product widget in a featured CMS block.
-- The pages of the store are cached as before. The panels are not: each one is built for its request.
-- After you switch the permissions on or off, flush the page cache.
+- The pages of the store are cached as before.
+- **Varnish or Fastly keeps the panels for each customer group.** The first panel a shopper opens in a browser tab is built by Magento. With its answer Magento gives a cache id (`X-Magento-Cache-Id`), and the menu sends this id with the next panels. The cache then answers with what another shopper of the group has opened before. Panels with featured products or a CMS block are built for each request, as without the permissions.
+- Magento's built-in page cache keeps no panels while the permissions are on. For a busy store, use Varnish or a CDN.
+- **No group sees the panel of another.** The page and each panel say for which customer group they were made, as a hash that only your store can make. If they differ, the panel shows the plain links of the page. This happens when a shopper has signed in or out in another tab, or when you have moved a customer to another group. Magento gives such a customer the pages of the new group from their next login or sent form on, for example when they put a product in the cart.
+- The menu keeps the cache id and a marker of the page in the browser's session storage, under `bluefairy-megamenu-panels`. The browser deletes it when the tab is closed. It holds no name, address or customer number, and it is not used after a login, a logout or a change of the currency or the store view. If the browser allows no storage, every panel is built by Magento.
+- After you switch the permissions on or off, or change the encryption key of the store, flush the page cache.
 
 On Magento Open Source this changes nothing.
 

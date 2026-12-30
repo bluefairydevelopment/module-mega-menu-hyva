@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\ViewModel;
 
+use BlueFairy\MegaMenu\Model\CatalogPermissions\Availability;
 use BlueFairy\MegaMenu\Model\Config;
 use Magento\Framework\Module\Manager;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
@@ -23,10 +24,12 @@ class MenuSettings implements ArgumentInterface
     /**
      * @param Config $config
      * @param Manager $moduleManager
+     * @param Availability $permissions
      */
     public function __construct(
         private readonly Config $config,
-        private readonly Manager $moduleManager
+        private readonly Manager $moduleManager,
+        private readonly Availability $permissions
     ) {
     }
 
@@ -48,5 +51,16 @@ class MenuSettings implements ArgumentInterface
     public function hasPanelQuery(): bool
     {
         return $this->moduleManager->isEnabled(self::PANEL_QUERY_MODULE);
+    }
+
+    /**
+     * Whether the content of a panel depends on the shopper's customer group: Adobe Commerce's Category Permissions are
+     * on. They are asked first, so a store without them does nothing more for this.
+     *
+     * @return bool
+     */
+    public function hasPanelsPerCustomerGroup(): bool
+    {
+        return $this->permissions->areOn() && $this->hasPanelQuery();
     }
 }

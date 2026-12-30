@@ -8,6 +8,7 @@ declare(strict_types=1);
 use BlueFairy\MegaMenu\Model\SafeUrl;
 use BlueFairy\MegaMenu\ViewModel\LabelStyle;
 use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
+use BlueFairy\MegaMenuHyva\ViewModel\CatalogPermissions\PageVersion;
 use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
 use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
 use Hyva\Theme\Model\ViewModelRegistry;
@@ -77,6 +78,10 @@ try {
     $storeCode = '';
 }
 
+// Only while Adobe Commerce hides categories from customer groups: a panel then belongs to one version of the page.
+/** @var PageVersion|null $pageVersion */
+$pageVersion = $menuSettings->hasPanelsPerCustomerGroup() ? $viewModels->require(PageVersion::class) : null;
+
 $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 ?>
 <div
@@ -85,6 +90,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
     <?php if ($menuSettings->hasPanelQuery()): ?>
     data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
+    <?php endif; ?>
+    <?php if ($pageVersion !== null): ?>
+    data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
+    data-customer-group="<?= $escaper->escapeHtmlAttr($pageVersion->customerGroup()) ?>"
     <?php endif; ?>
     data-loading-text="<?= $escaper->escapeHtmlAttr(__('Loading menu content')) ?>"
     class="z-20 navigation hidden lg:flex"
@@ -483,6 +492,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
         const PANEL_TTL_MS = 5 * 60 * 1000;
         // After a refusal or no answer the plain links show for this long before the menu asks again.
         const PANEL_RETRY_MS = 15 * 1000;
+        // Where this browser tab keeps the id under which Varnish or a CDN has the panels of a version of the page.
+        const PANEL_ID_KEY = 'bluefairy-megamenu-panels';
 
         return {
             panelCache: {},
@@ -494,9 +505,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // Empty when the store has nothing that answers: the panels show the plain links.
             graphqlPath: '',
             loadingText: '',
+            // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
+            // login, a logout, the currency and the store view; the group is the one the page was made for.
+            pageVersion: '',
+            pageGroup: '',
             init() {
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
+                this.pageVersion = this.$root.dataset.pageVersion || '';
+                this.pageGroup = this.$root.dataset.customerGroup || '';
                 // The path alone: the request goes to the scheme and host the page was opened with.
                 const url = this.$root.dataset.graphqlUrl;
                 this.graphqlPath = url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : '';
@@ -642,6 +659,43 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const featuredCol = hasFeatured ? ' minmax(0, 1fr)' : '';
                 return 'grid-template-columns: ' + dataCols + featuredCol;
             },
+            // The id that an earlier answer had for this version of the page, or nothing. A cache in front of the store
+            // keeps a panel only for a request that names it.
+            keptPanelId() {
+                if (!this.pageVersion) {
+                    return '';
+                }
+                try {
+                    const kept = JSON.parse(window.sessionStorage.getItem(PANEL_ID_KEY));
+                    return kept && kept.version === this.pageVersion && /^[\w-]+$/.test(kept.id) ? kept.id : '';
+                } catch (e) {
+                    // The browser has no storage, or does not allow it: every panel is built by the store.
+                    return '';
+                }
+            },
+            keepPanelId(id) {
+                try {
+                    if (id) {
+                        window.sessionStorage.setItem(PANEL_ID_KEY, JSON.stringify({ version: this.pageVersion, id }));
+                    } else {
+                        window.sessionStorage.removeItem(PANEL_ID_KEY);
+                    }
+                } catch (e) {
+                    // As above. An id that stays is of no use to another version of the page.
+                }
+            },
+            // False for an answer that was made for another customer group than the page: the shopper has signed in or
+            // out in another tab, or was moved to another group. Only the id of an answer for the page's own group is
+            // kept, and none when the answer names no group.
+            isForThisPage(response) {
+                if (!this.pageVersion) {
+                    return true;
+                }
+                const group = response.headers.get('X-BlueFairy-Menu-Group');
+                const isOurs = group === this.pageGroup;
+                this.keepPanelId(isOurs ? response.headers.get('X-Magento-Cache-Id') : '');
+                return isOurs || !group;
+            },
             // Without an answer in 8 seconds, or with a refusal, the panel shows the plain links. That holds
             // until the first opening after PANEL_RETRY_MS, which asks again.
             async fetchPanel(itemId) {
@@ -654,13 +708,23 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     const url = this.graphqlPath
                         + '?query=' + encodeURIComponent(PANEL_QUERY.replace(/\s+/g, ' ').trim())
                         + '&variables=' + encodeURIComponent(JSON.stringify({ categoryId: itemId }));
+                    const headers = this.storeCode ? { Store: this.storeCode } : {};
+                    const panelId = this.keptPanelId();
+                    if (panelId) {
+                        headers['X-Magento-Cache-Id'] = panelId;
+                    }
                     const response = await fetch(url, {
-                        headers: this.storeCode ? { Store: this.storeCode } : {},
+                        headers,
                         // The browser keeps no copy, whatever a proxy on the way makes of Magento's headers:
                         // a change of the menu empties the store's caches, never the browser's.
                         cache: 'no-store',
                         signal: controller.signal
                     });
+                    if (!this.isForThisPage(response)) {
+                        // The plain links are the page's own.
+                        this.panelErrors[itemId] = Date.now();
+                        return;
+                    }
                     const data = await response.json();
                     if (data.errors || !data.data || !data.data.megaMenuPanel) {
                         this.panelErrors[itemId] = Date.now();
