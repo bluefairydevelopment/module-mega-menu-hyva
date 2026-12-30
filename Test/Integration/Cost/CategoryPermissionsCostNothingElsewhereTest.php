@@ -27,12 +27,13 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * M2MAP-1246: Hyvä's header menus make no database query and no cache read for Category Permissions: not on Magento Open
- * Source, not on Adobe Commerce with them switched off, and not with them on either.
+ * Source, not on Adobe Commerce with them switched off, and with them on only one query, for the featured products of
+ * categories without subcategories.
  *
- * No code for the permissions runs in Hyvä's header today: this package has none, and Adobe Commerce filters the category
- * tree by itself. So no fault in today's code turns the two counts for the permissions red; they are here for the day
- * such code is added. All reads are compared too: the same menus are built again with our own code told that there are
- * no permissions, and may not read less. That goes red for a read by any code that asks Availability first.
+ * This package has no code for the permissions, and Adobe Commerce filters the category tree by itself: the only such
+ * code in Hyvä's header is the core module's for featured products. The test with a featured product is also the proof
+ * that the count sees a read for the permissions here, without which the zeros of the others would say nothing.
+ * All reads are compared too, with the same menus built by our own code when it is told that there are no permissions.
  *
  * @magentoAppArea frontend
  * @magentoDbIsolation disabled
@@ -66,7 +67,18 @@ class CategoryPermissionsCostNothingElsewhereTest extends TestCase
     public function testNothingIsReadForPermissionsWhereThereAreNone(): void
     {
         $this->menu->create(true, false);
-        $this->assertNothingIsReadForPermissions('without permissions');
+        $this->featureAProduct();
+        $this->assertReadsForPermissions('without permissions', 0);
+    }
+
+    public function testAFeaturedProductTakesOneQueryWithPermissions(): void
+    {
+        if (!CategoryPermissions::exist()) {
+            self::markTestSkipped(CategoryPermissions::NOT_HERE);
+        }
+        $this->menu->create();
+        $this->featureAProduct();
+        $this->assertReadsForPermissions('with permissions, a featured product', 1);
     }
 
     public function testNothingIsReadForPermissionsWithThem(): void
@@ -75,17 +87,32 @@ class CategoryPermissionsCostNothingElsewhereTest extends TestCase
             self::markTestSkipped(CategoryPermissions::NOT_HERE);
         }
         $this->menu->create();
-        $this->assertNothingIsReadForPermissions('with permissions');
+        $this->assertReadsForPermissions('with permissions', 0);
     }
 
-    private function assertNothingIsReadForPermissions(string $where): void
+    /** In a category without subcategories: whether it has a panel depends on the product. */
+    private function featureAProduct(): void
+    {
+        RestrictedMenu::asAdmin(function (): void {
+            $lamps = $this->menu->addCategory('M1246 Lamps');
+            $this->menu->addRow($lamps, [
+                'featured_type' => 'products',
+                'featured_product_ids' => json_encode([$this->menu->addProduct('Open lamp', $lamps)]),
+            ]);
+        });
+    }
+
+    /**
+     * @param int $queries how many the header makes for the permissions
+     */
+    private function assertReadsForPermissions(string $where, int $queries): void
     {
         $without = $this->measure($where . ', our code off', false);
         foreach ($this->measure($where, true) as $what => $counts) {
             self::assertGreaterThan(0, $counts['cache'], 'control: nothing was counted for ' . $what);
-            self::assertSame(0, $counts['permission_queries'], $what);
+            self::assertSame($queries, $counts['permission_queries'], $what);
             self::assertSame(0, $counts['permission_cache'], $what);
-            self::assertSame($without[$what]['queries'], $counts['queries'], $what . ': all queries');
+            self::assertSame($queries, $counts['queries'] - $without[$what]['queries'], $what . ': all queries');
             self::assertSame($without[$what]['cache'], $counts['cache'], $what . ': all cache reads');
         }
         self::assertGreaterThan(
