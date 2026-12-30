@@ -282,11 +282,25 @@ query MegaMenuPanel($categoryId: Int!) {
 **Query Behavior:**
 
 - **Timeout**: 8 seconds with AbortController. A request still running then is abandoned. An abandoned request and a failed one (a GraphQL error or a network error) show the fallback (plain child links). For 15 seconds the menu does not ask for that panel again; the first opening after that does.
-- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Method**: GET, with the query and its variables in the address, so that Magento's page cache or Varnish keeps the answer for the next shopper. An answer with featured products or a CMS block is kept for nobody: it can show prices, and those depend on the shopper. While Adobe Commerce's Category Permissions are on, every panel is built for its request, because the menu differs between customer groups. The browser keeps no copy of its own. If something in front of the store refuses GET requests to `/graphql`, the panels show the plain links.
+- **Session**: The answer is for the shopper who is signed in to the store. If your store does not use the session for GraphQL (`graphql/session/disable` is 1), the panels are those of a guest: prices, and with Category Permissions the categories too.
 - **Address**: The store's own GraphQL address (`$block->getUrl('graphql')`, in `data-graphql-url` on the menu, which is there only when **BlueFairy_MegaMenuGraphQl** is enabled), so a store code in the URL and a shop in a subdirectory work.
 - **Store Header**: The `Store` header is automatically set from the Hyva Store ViewModel if available, ensuring correct store-scoped data.
 - **URL Sanitization**: The URLs of links, images and products in the answer have to start with `http://`, `https://` or a single `/` (a root-relative path). `//host`, a backslash, a control character and any other scheme, such as `javascript:`, are replaced with `#`.
 - **CMS Block HTML Sanitization**: Before Alpine inserts a CMS block, `sanitizeCmsHtml()` removes the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`, `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`; every attribute whose name starts with `on`, and `srcdoc`; and the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value starts with `javascript:`, `data:` or `vbscript:`. Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of defence: let only people you trust edit CMS blocks.
+
+---
+
+## Category Permissions (Adobe Commerce)
+
+While **Stores → Configuration → Catalog → Catalog → Category Permissions → Enable** is Yes, the desktop and the phone menu name only the categories that the shopper's customer group may see, and so do the panels.
+
+- To show a subcategory to a group, allow its parent category for that group too.
+- The panels need the GraphQL companion 2.2 or later. Featured products and prices that are hidden from the group are left out of them, also those of a product widget in a featured CMS block.
+- The pages of the store are cached as before. The panels are not: each one is built for its request.
+- After you switch the permissions on or off, flush the page cache.
+
+On Magento Open Source this changes nothing.
 
 ---
 
