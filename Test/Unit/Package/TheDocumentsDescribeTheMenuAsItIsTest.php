@@ -132,6 +132,18 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         self::assertSame(2, preg_match_all('/`default\.xml`.*?is not used, also while/', $this->read('README.md')));
     }
 
+    /** M2MAP-1242: a CMS block of text, pictures and links is kept, one with a widget is not. */
+    public function testTheDocumentsSayWhichPanelsAreBuiltForEachRequest(): void
+    {
+        foreach (['README.md', 'FEATURES.md', 'CHANGELOG.md'] as $document) {
+            $text = $this->read($document);
+            self::assertStringNotContainsString('featured products or a CMS block', $text, $document);
+            self::assertStringContainsString('with a CMS block that has a widget', $text, $document);
+            self::assertMatchesRegularExpression('/only text, pictures and links is kept/', $text, $document);
+        }
+        self::assertStringContainsString('not written as `{{...}}`, cannot be recognised', $this->read('README.md'));
+    }
+
     /**
      * M2MAP-1254: with Category Permissions on, a cache in front of the store keeps the panels, because the menu names
      * its cache id. The documents said that every panel is built.

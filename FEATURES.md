@@ -229,7 +229,8 @@ Panel content is fetched on-demand via GraphQL on the first hover over a categor
 **Fetch behaviour:**
 - The `megaMenuPanel` GraphQL query is sent to the store's own GraphQL address with GET, so that Magento's page cache or
   Varnish can keep the answer for the next shopper; the browser keeps no copy of its own. A panel with featured
-  products or a CMS block is built for each request, because prices depend on the shopper
+  products, or with a CMS block that has a widget or another code in double braces, is built for each request, because
+  prices depend on the shopper. A block with only text, pictures and links is kept
 - With Adobe Commerce's Category Permissions on, the menu and its panels name only the categories that the shopper's
   customer group may see, and leave out hidden featured products and prices. Varnish or a CDN such as Fastly keeps the
   panels for each customer group: the menu sends Magento's cache id, which it learned from the first panel of the
