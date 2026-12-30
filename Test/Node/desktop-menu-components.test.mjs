@@ -638,7 +638,10 @@ test('the first panel is asked for without a cache id, the next ones with the id
     assert.equal(first.shows, 'panel');
     // On the next page too: the tab keeps the id.
     const second = await openOn(TRADE, forTrade('id-1'));
-    assert.deepEqual(second.headers, [['Store', 'en'], ['X-Magento-Cache-Id', 'id-1']]);
+    assert.deepEqual(second.headers, [
+        ['Store', 'en'],
+        ['X-Magento-Cache-Id', 'id-1']
+    ]);
     assert.equal(second.shows, 'panel');
 });
 
