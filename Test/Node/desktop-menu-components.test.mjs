@@ -65,6 +65,9 @@ function nextFrame() {
     frames.splice(0).forEach((run) => run());
 }
 
+// What has the focus when no element has it.
+const body = part('body');
+
 function loadComponents() {
     const match = html.match(/\n<script>\n([\s\S]*?)\n<\/script>\n<\?php \$hyvaCsp->registerInlineScript\(\) \?>/);
     assert.ok(match, 'the inline script was not found');
@@ -90,6 +93,7 @@ function loadComponents() {
                 return browser.focused;
             },
             hasFocus: () => browser.hasFocus,
+            body,
             createElement: (name) => part(name),
             querySelector: (selector) => (selector === '[data-megamenu-slider-parts]' ? sliderParts() : null),
             addEventListener: (name, fn) => {
@@ -177,6 +181,7 @@ function part(name, attributes = {}, children = []) {
         contains(other) {
             return other === this || this.children.some((child) => child.contains(other));
         },
+        closest: () => null,
         querySelector: () => null,
         querySelectorAll: () => []
     };
@@ -1370,6 +1375,7 @@ test('all arrows of a theme come into the slider, also side by side', () => {
 test('an arrow that goes out at the last slide hands the keyboard focus to the slides', () => {
     const { slider, track, arrows } = sliderWith({ showArrows: 'true', showDots: 'false' });
     browser.focused = arrows;
+    slider.listeners.focusin?.({ target: arrows });
     slider.listeners.slideChange();
     assert.equal(browser.focused, arrows, 'an arrow that works has lost the focus');
     arrows.disabled = true;
@@ -1377,9 +1383,47 @@ test('an arrow that goes out at the last slide hands the keyboard focus to the s
     assert.equal(browser.focused, track);
 
     const elsewhere = Object.assign(part('button'), { disabled: true });
+    slider.listeners.focusin?.({ target: track });
+    slider.listeners.focusout?.({ target: track });
     browser.focused = elsewhere;
     slider.listeners.slideChange();
     assert.equal(browser.focused, elsewhere, 'the slider takes a focus that it did not have');
+});
+
+test('a slide that leaves with the keyboard focus on its link hands it to the slides', () => {
+    const { slider, slides, track } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    let isInert = false;
+    const link = part('a');
+    link.closest = (selector) => (selector === '[inert]' && isInert ? slides[0] : null);
+    slides[0].append(link);
+    const focusLink = () => {
+        isInert = false;
+        browser.focused = link;
+        slider.listeners.focusin?.({ target: link });
+    };
+
+    focusLink();
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, link, 'a link in view has lost the focus');
+    isInert = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track, 'the link still has the focus');
+
+    // A browser can have taken the focus off the link before the slider tells of its new slide.
+    focusLink();
+    isInert = true;
+    browser.focused = body;
+    slider.listeners.focusout?.({ target: link });
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track, 'nothing has the focus');
+
+    // The shopper has left the slider: it takes nothing.
+    focusLink();
+    browser.focused = body;
+    slider.listeners.focusout?.({ target: link });
+    isInert = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, body, 'the slider takes a focus that it did not have');
 });
 
 test("Hyvä's class gets the focus for a dot only from inside the slider, and has a pager without dots", () => {
