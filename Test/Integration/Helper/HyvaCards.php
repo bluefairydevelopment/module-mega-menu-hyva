@@ -27,7 +27,7 @@ class HyvaCards
         . ' or contains(concat(" ", normalize-space(@class), " "), " btn ")'
         . ' or contains(@class, "swatch") or contains(@class, "rating") or @id';
 
-    /** @var array<string, \DOMElement> name of the product => its card */
+    /** @var array<int, array{string, \DOMElement}> the name of each product and its card */
     private array $cards = [];
 
     private readonly \DOMXPath $xpath;
@@ -42,16 +42,16 @@ class HyvaCards
         $this->xpath = new \DOMXPath($document);
         foreach ($this->xpath->query(self::CARD) as $card) {
             $link = $this->xpath->query('.//a[contains(@class, "product-item-link")]', $card)->item(0);
-            $this->cards[self::textOf($link)] = $card;
+            $this->cards[] = [self::textOf($link), $card];
         }
     }
 
     /**
-     * @return string[] the names of the products, in the order of the cards
+     * @return string[] the names of the products, in the order of the cards; one that is there twice comes twice
      */
     public function names(): array
     {
-        return array_keys($this->cards);
+        return array_column($this->cards, 0);
     }
 
     /** What a shopper reads on the card, on one line. */
@@ -86,11 +86,37 @@ class HyvaCards
         return (string) $card->ownerDocument->saveHTML($card);
     }
 
-    /** Every card holds only what works in a panel, and no box is empty. */
+    /** Every card holds only what works in a panel, and nothing around the cards needs a script. */
     public function assertNothingDead(): void
     {
+        $this->assertNothingDeadInTheCards();
+        Assert::assertSame([], $this->attributesForScripts(), 'attributes for a script that is not on the page');
+    }
+
+    /**
+     * The names of the attributes in the whole answer that only a script reads. A DOMDocument drops some of them, so
+     * the text itself is read, with the values of the attributes left out: a text can say "@home".
+     *
+     * @return string[]
+     */
+    public function attributesForScripts(): array
+    {
+        preg_match_all('~<[a-z][^\s>/]*+((?:[^"\'>]++|"[^"]*+"|\'[^\']*+\')*+)>~i', $this->html, $tags);
+        $names = [];
+        foreach ($tags[1] as $attributes) {
+            $attributes = (string) preg_replace('~"[^"]*+"|\'[^\']*+\'~', '""', $attributes);
+            preg_match_all('~(?<![^\s"/])(?:x-|@|:|on)[a-z][\w.:-]*~i', $attributes, $found);
+            array_push($names, ...$found[0]);
+        }
+
+        return $names;
+    }
+
+    /** Every card holds only what works in a panel, and no box in it is empty. */
+    public function assertNothingDeadInTheCards(): void
+    {
         Assert::assertNotSame([], $this->cards, 'there is no card');
-        foreach ($this->cards as $name => $card) {
+        foreach ($this->cards as [$name, $card]) {
             Assert::assertSame(
                 [],
                 $this->elements('descendant-or-self::*[' . self::DEAD . ']', $card),
@@ -103,9 +129,6 @@ class HyvaCards
                 $name . ': an empty box'
             );
         }
-        // A DOMDocument drops these names, so the text itself is searched.
-        preg_match_all('/<[a-z][^>]*?\s((?:x-|@|:|on)[a-z][\w.:-]*)/i', $this->html, $found);
-        Assert::assertSame([], $found[1], 'attributes for a script that is not on the page');
     }
 
     /**
@@ -128,9 +151,10 @@ class HyvaCards
 
     private function card(string $name): \DOMElement
     {
-        Assert::assertContains($name, $this->names(), 'its card is not there');
+        $cards = array_values(array_filter($this->cards, static fn (array $card): bool => $card[0] === $name));
+        Assert::assertCount(1, $cards, $name . ': there must be one card');
 
-        return $this->cards[$name];
+        return $cards[0][1];
     }
 
     private static function textOf(?\DOMNode $node): string

@@ -65,6 +65,17 @@ class ThePanelsAreWiredForGraphQlTest extends TestCase
         );
     }
 
+    /** What another extension puts around or after the card goes through the clean-up too. */
+    public function testThePlainCardIsMadeAfterEverybodyElse(): void
+    {
+        $plugin = self::xml('etc/graphql/di.xml')
+            ->xpath('/config/type[@name="' . ProductListItem::class . '"]/plugin') ?: [];
+
+        self::assertCount(1, $plugin);
+        // An around plugin with the lowest number is the outermost one.
+        self::assertLessThanOrEqual(-1000, (int) $plugin[0]['sortOrder']);
+    }
+
     public function testTheArgumentsAreOnesTheClassesHave(): void
     {
         $arguments = [];
@@ -83,8 +94,11 @@ class ThePanelsAreWiredForGraphQlTest extends TestCase
         self::assertNotSame('', $arguments[Merge::class]);
     }
 
-    /** With a filter less, Hyvä's slider has no products. Magento has these for a page, and others for GraphQL. */
-    public function testTheSliderHasTheFiltersOfAPage(): void
+    /**
+     * With a filter less, Hyvä's slider has no products. Magento_Catalog has these for a page, and others for GraphQL.
+     * What another module adds to them is not here: Magento's inventory export adds "inventory_stock_id" on 2.4.9.
+     */
+    public function testTheSliderHasTheFiltersOfMagentosCatalogModule(): void
     {
         $catalog = dirname((string) (new \ReflectionClass(ProductWebsiteFilter::class))->getFileName(), 6);
         $magentos = simplexml_load_file($catalog . '/etc/di.xml');

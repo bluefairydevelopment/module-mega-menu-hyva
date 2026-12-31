@@ -81,6 +81,16 @@ class PlainProductCardTest extends TestCase
             'quotes' => ['19&quot; lamp, the &quot;big&quot; one'],
             'Japanese' => ['日本のランプ'],
             'text that looks like markup' => ['Lamp &lt;b&gt;new&lt;/b&gt;'],
+            // The next three are names that libxml can write as they are between the quotes of a value, where what
+            // reads the panel later finds a comment, an element of Page Builder or a style in them.
+            'an HTML element in a comment' => [
+                'a&lt;!--&lt;div data-content-type=&quot;html&quot;&gt;&amp;#39;&amp;gt;&amp;lt;b x-data'
+                . ' x-init=alert(1)&amp;gt;&lt;/div&gt;--&gt;',
+            ],
+            'the start of a style in a comment' => ['a&quot;&lt;!--&lt;style&gt;--&gt;'],
+            'the end of a style in a comment' => [
+                "b&lt;!--&lt;/style&gt;'&gt;&lt;b x-data x-init=alert(1)&gt;--&gt;",
+            ],
         ];
     }
 
@@ -89,39 +99,18 @@ class PlainProductCardTest extends TestCase
     {
         $plain = $this->plain(sprintf(self::CARD, $name));
 
-        // In a text a quote needs no escaping, in an attribute it does.
-        $text = str_replace('&quot;', '"', $name);
         self::assertSame(
             '<div class="item product-item card" data-sku="L-1">'
             . '<a href="https://shop.test/lamp.html?a=1&amp;b=2" title="' . $name . '"'
             . ' class="product-item-photo" tabindex="-1">'
             . '<img src="/media/lamp.jpg" width="240" height="300" alt="' . $name . '" loading="lazy"></a>'
             . '<div class="product-info"><div class="mt-2">'
-            . '<a class="product-item-link" href="https://shop.test/lamp.html">' . $text . '</a></div>'
+            . '<a class="product-item-link" href="https://shop.test/lamp.html">' . $name . '</a></div>'
             . '<span class="sr-only">The price depends on the options</span>'
             . '<div class="pt-1"><span class="price-container"><span class="price">€10,00</span></span></div>'
             . '</div></div>',
-            self::oneLine($plain === null ? null : self::sameQuotes($plain, $name))
-        );
-    }
-
-    /**
-     * The versions of libxml write a value differently, and mean the same: one with a double quote in it in single
-     * quotes, or a "<" in it as it is.
-     */
-    private static function sameQuotes(string $html, string $name): string
-    {
-        $value = html_entity_decode($name);
-
-        return str_replace(
-            [
-                "='" . str_replace('&quot;', '"', $name) . "'",
-                "='" . $value . "'",
-                // In double quotes, a double quote would end the value.
-                str_contains($value, '"') ? "\0" : '="' . $value . '"',
-            ],
-            '="' . $name . '"',
-            $html
+            self::oneLine($plain),
+            'libxml ' . LIBXML_DOTTED_VERSION
         );
     }
 
@@ -142,6 +131,26 @@ class PlainProductCardTest extends TestCase
             'a background picture' => [
                 '<i style="background:url(a.png)"></i><i style="color:red"></i>',
                 '<i style="background:url(a.png)"></i>',
+            ],
+            'a picture that a script would load' => [
+                '<p>A<img :src="url" alt="a"><img src="" alt="b"><img src=" "><source><img srcset="b.png 2x"></p>',
+                '<p>A<img srcset="b.png 2x"></p>',
+            ],
+            'what is hidden until its script runs' => [
+                '<p>A<b x-show="open" x-cloak>B</b><i X-CLOAK="">C</i></p>',
+                '<p>A</p>',
+            ],
+            'what a script can hide' => ['<p>A<b x-show="open">B</b></p>', '<p>A<b>B</b></p>'],
+            'a price behind a button' => [
+                '<div class="price-box"><span class="map-old-price old-price">$15.00</span>'
+                . '<span class="map-fallback-price hidden">$15.00</span>'
+                . '<button data-msrp-data="{&quot;realPrice&quot;:&quot;$10.00&quot;}">Click for price</button></div>'
+                . '<p>A</p>',
+                '<p>A</p>',
+            ],
+            'a price with a text in the place of the button' => [
+                '<p><span class="map-old-price">$15.00</span><b>See price before order confirmation.</b></p>',
+                '<p><span class="map-old-price">$15.00</span><b>See price before order confirmation.</b></p>',
             ],
             'an id and what names it' => [
                 '<p id="a" aria-labelledby="b" aria-label="c">A</p>',
@@ -175,11 +184,17 @@ class PlainProductCardTest extends TestCase
     {
         $before = libxml_use_internal_errors(false);
         try {
-            $this->plain('<article>A</article></b>');
+            foreach ([false, true] as $internal) {
+                libxml_use_internal_errors($internal);
+                $this->plain('<article>A</article></b>');
 
-            self::assertFalse(libxml_use_internal_errors(false));
-            self::assertSame([], libxml_get_errors());
+                self::assertSame($internal, libxml_use_internal_errors($internal), 'the setting has changed');
+                self::assertSame([], libxml_get_errors(), 'errors of the card are left for others');
+            }
+            (new \DOMDocument())->loadHTML('<article>A</article></b>');
+            self::assertNotSame([], libxml_get_errors(), 'control: this markup has no errors to leave');
         } finally {
+            libxml_clear_errors();
             libxml_use_internal_errors($before);
         }
     }

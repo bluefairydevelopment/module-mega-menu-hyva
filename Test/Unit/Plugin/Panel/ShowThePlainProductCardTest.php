@@ -116,6 +116,7 @@ class ShowThePlainProductCardTest extends TestCase
             'nothing set' => [['title' => 'Lamps']],
             'set to no' => [['title' => 'Lamps', 'hide_details' => false, 'hideDetails' => null]],
             'one of them set' => [['title' => 'Lamps', 'hide_details' => true]],
+            'the rating shown' => [['hide_rating_summary' => false, 'title' => 'Lamps']],
         ];
     }
 
@@ -123,20 +124,27 @@ class ShowThePlainProductCardTest extends TestCase
      * @param array<string, mixed> $data
      */
     #[DataProvider('lists')]
-    public function testTheListIsToldToShowNoSwatchesAndIsAsBeforeAfterwards(array $data): void
+    public function testTheListIsToldWhatToLeaveOutAndIsAsBeforeAfterwards(array $data): void
     {
         $this->list->setData($data);
         $during = [];
         $proceed = function () use (&$during): string {
-            $during = [$this->list->getData('hide_details'), $this->list->getData('hideDetails')];
+            $during = [
+                $this->list->getData('hide_details'),
+                $this->list->getData('hideDetails'),
+                $this->list->getData('hide_rating_summary'),
+            ];
 
             return self::CARD;
         };
         $this->rendering->during(fn (): string => $this->show($proceed));
 
-        self::assertSame([true, true], $during);
-        self::assertEquals($data, $this->list->getData());
-        self::assertSame(array_key_exists('hideDetails', $data), $this->list->hasData('hideDetails'));
+        self::assertSame([true, true, true], $during);
+        // In any order, and with the same types: null is not false, and set to null is not unset.
+        $after = $this->list->getData();
+        ksort($data);
+        ksort($after);
+        self::assertSame($data, $after);
     }
 
     public function testTheListIsAsBeforeAfterAFailure(): void

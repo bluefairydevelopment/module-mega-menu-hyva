@@ -14,6 +14,7 @@ use BlueFairy\MegaMenu\Test\Integration\Helper\Shoppers;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\HyvaCards;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\LoadedCards;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\OpensPanels;
+use BlueFairy\MegaMenuHyva\Test\Integration\Helper\RenderedBlocks;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\ThemeOfTheStore;
 use Magento\Bundle\Test\Fixture\Link as BundleLinkFixture;
 use Magento\Bundle\Test\Fixture\Option as BundleOptionFixture;
@@ -88,6 +89,7 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
      */
     public function testAConfigurableProductHasNoSwatches(): void
     {
+        $rendered = RenderedBlocks::listen();
         $cards = $this->cardsFor(
             Shoppers::GUEST,
             $this->addPanel('M1251 Configurable', $this->widget($this->idOf('configurable')))
@@ -97,6 +99,9 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
         self::assertSame('$150.00', $cards->price('Configurable Product'));
         self::assertStringNotContainsString('option 1', strtolower($cards->markup('Configurable Product')));
         $cards->assertNothingDead();
+        // The clean-up would take the swatches out too, after all their options were read.
+        self::assertContains('product_list_item', $rendered->names(), 'control: no card is seen');
+        self::assertNotContains('category.product.type.details.renderers.configurable', $rendered->names());
     }
 
     /** Made with Magento's fixture classes: its file for a bundle takes ids that a store with sample data has already. */
@@ -119,6 +124,65 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
         $text = $cards->text('M1251 bundle');
         self::assertStringNotContainsString('Configure', $text);
         self::assertStringContainsString('The price depends on the options', $text, 'the note for screen readers');
+        $cards->assertNothingDead();
+    }
+
+    /**
+     * @return array<string, array{string[]}>
+     */
+    public static function namesThatLookLikeMarkup(): array
+    {
+        return [
+            'an element of Page Builder' => [
+                ['a<!--<div data-content-type="html">&#39;&gt;&lt;b x-data x-init=alert(1)&gt;</div>-->'],
+            ],
+            'a style that two names make' => [
+                ['b<!--</style>\'><b x-data x-init=alert(1)>-->', 'a"<!--<style>-->'],
+            ],
+            'an element' => [['Lamp <b x-data x-init=alert(1)>new</b>']],
+        ];
+    }
+
+    /**
+     * Whoever may edit a product must not get a script into the menu with it. The newest product comes first.
+     *
+     * @param string[] $products
+     */
+    #[DataProvider('namesThatLookLikeMarkup')]
+    public function testTheNameOfAProductIsAlwaysText(array $products): void
+    {
+        $ids = $this->addProducts(...$products);
+        $categoryId = $this->addPanel('M1251 Names', $this->widget(...$ids));
+
+        $html = $this->blocksFor(Shoppers::GUEST, $categoryId)[$categoryId];
+
+        self::assertStringContainsString('x-init=alert(1)&gt;', $html, 'control: the name is not in the answer');
+        self::assertStringNotContainsString('<b ', $html, 'the name has become markup');
+        $cards = new HyvaCards($html);
+        // Magento shows an entity in a name as its character, on every page.
+        self::assertEqualsCanonicalizing(
+            array_map(static fn (string $name): string => html_entity_decode($name, ENT_QUOTES), $products),
+            $cards->names()
+        );
+        $cards->assertNothingDead();
+    }
+
+    /** Stores > Configuration > Sales > Minimum Advertised Price, "Display Actual Price" on gesture: behind a button. */
+    public function testAPriceBehindAButtonIsNotShown(): void
+    {
+        foreach (['enabled' => '1', 'display_price_type' => '1'] as $field => $value) {
+            $this->objectManager->get(MutableScopeConfigInterface::class)
+                ->setValue('sales/msrp/' . $field, $value, ScopeInterface::SCOPE_STORE, 'default');
+        }
+        [$cheap, $desk] = $this->addProducts('Cheap lamp', 'Desk lamp');
+        RestrictedMenu::asAdmin(fn () => $this->objectManager->create(Product::class)->setStoreId(0)->load($cheap)
+            ->setData('msrp', 15.0)->save());
+
+        $cards = $this->cardsFor(Shoppers::GUEST, $this->addPanel('M1251 MAP', $this->widget($cheap, $desk)));
+
+        self::assertStringNotContainsString('$', $cards->text('Cheap lamp'), 'a price without the lower one');
+        self::assertStringNotContainsString('$10.00', $cards->markup('Cheap lamp'), 'the lower price is in the answer');
+        self::assertSame('$10.00', $cards->price('Desk lamp'), 'control: a product without an advertised price');
         $cards->assertNothingDead();
     }
 
@@ -176,11 +240,27 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
 
         self::assertEqualsCanonicalizing(['Desk lamp', 'Floor lamp'], $cards->names());
         self::assertSame('$10.00', $cards->price('Desk lamp'));
-        foreach ($cards->names() as $name) {
-            // The slider itself has buttons, which stay hidden without its script.
-            $card = new HyvaCards($cards->markup($name));
-            $card->assertNothingDead();
-        }
+        $cards->assertNothingDeadInTheCards();
+        // The slider itself has its arrows and its script's attributes: the menu takes them out in the browser.
+        $scripts = array_count_values($cards->attributesForScripts());
+        self::assertSame(1, $scripts['x-data'] ?? 0, 'the slider has one, and no card');
+        self::assertSame(
+            [],
+            array_diff(array_keys($scripts), ['x-data', 'x-snap-slider.group-pager', 'x-defer', 'x-cloak']),
+            'not of the slider'
+        );
+    }
+
+    /** The search that all these tests end with finds what it is for, and nothing else. */
+    public function testTheSearchForScriptsReadsTheTagsAsABrowserDoes(): void
+    {
+        $html = '<img alt="write to us @home or :here, x-ray on=1 > 2" src="a.png"><p title=\'a "@b" c\'>x-data="a"</p>'
+            . '<a title="1 > 0" x-data="b"><i class="c"@click="d" :class="e" onclick=f x-on:keyup="g">A</i></a>';
+
+        self::assertSame(
+            ['x-data', '@click', ':class', 'onclick', 'x-on:keyup'],
+            (new HyvaCards($html))->attributesForScripts()
+        );
     }
 
     public function testSeveralPanelsInOneRequestHaveTheirProducts(): void
