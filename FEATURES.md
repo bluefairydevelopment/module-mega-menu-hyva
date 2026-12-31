@@ -149,6 +149,11 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
 - The server renders it through Magento's CMS filter (widgets, variables and other directives resolve), drops PageBuilder `<style>` blocks and
   decodes PageBuilder HTML wrappers.
+- The products of a widget, such as *Catalog Products List*, Page Builder's *Products* or Hyvä's product slider, show with the
+  theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, and link to their pages. Before the
+  panel is sent, the server takes out of each card what needs a script or a drawing: buttons such as **Add to Cart**,
+  wish list and compare, the **Configure** link, swatches, fields and the stars of a rating. Picture, name, price, stock
+  status and other text stay. On the store's pages the cards are as before.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;

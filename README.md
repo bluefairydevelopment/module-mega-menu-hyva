@@ -404,6 +404,8 @@ The skeleton loading state uses Tailwind's `animate-pulse` and grayscale placeho
 
 - Confirm the CMS block ID is valid and the block is enabled: **Content → Blocks → [block] → Enable Block = Yes**.
 - Parts of the block are removed in the browser, scripts, `<style>` elements, frames and SVG drawings among them. The full list is under *GraphQL Query*, "CMS Block HTML Sanitization". A block or widget that needs its own script does not work in a panel.
+- The products of a widget such as *Catalog Products List* show with your theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, with links to their pages. Buttons such as **Add to Cart**, swatches, fields and the stars of a rating are left out: shoppers choose and buy on the product's page.
+- If a widget shows its title but no products, look in `var/log/system.log` for a warning that begins with `BlueFairy MegaMenuHyva: could not`. Check also that the same block shows products on a CMS page: a widget shows none when no product matches its condition.
 - Directives in the block, such as `{{widget ...}}` or `{{media url=...}}`, are rendered on the server through Magento's CMS filter before the panel is sent. If that fails, for example because of an error in a widget, the panel shows no block.
 
 **Menu not respecting category sort order**
