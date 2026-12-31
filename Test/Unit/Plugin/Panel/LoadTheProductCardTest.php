@@ -43,6 +43,8 @@ class LoadTheProductCardTest extends TestCase
     /** @var array<string, int|null> what is in the cache => for how many seconds */
     private array $cached = [];
 
+    private bool $isCacheBroken = false;
+
     private ?BuilderInterface $builder = null;
 
     /**
@@ -119,7 +121,13 @@ class LoadTheProductCardTest extends TestCase
 
         $cache = $this->createStub(CacheInterface::class);
         $cache->method('load')->willReturnCallback(
-            fn (string $key): string|false => array_key_exists($key, $this->cached) ? '1' : false
+            function (string $key): string|false {
+                if ($this->isCacheBroken) {
+                    throw new \RuntimeException('no cache');
+                }
+
+                return array_key_exists($key, $this->cached) ? '1' : false;
+            }
         );
         $cache->method('save')->willReturnCallback(
             function (string $data, string $key, array $tags = [], ?int $seconds = null): bool {
@@ -218,6 +226,18 @@ class LoadTheProductCardTest extends TestCase
         self::assertCount(1, $this->logged);
         self::assertStringContainsString('could not load the product card', $this->logged[0][0]);
         self::assertSame(['failure' => 'RuntimeException'], $this->logged[0][1]);
+    }
+
+    public function testABrokenCacheCostsNeitherTheBlockNorTheWarning(): void
+    {
+        $this->isCacheBroken = true;
+        self::before($this->plugin(failure: new \LogicException()));
+        self::before($this->plugin(getsCard: false));
+
+        self::assertSame(
+            [['failure' => 'LogicException'], ['missing' => 'product_list_item']],
+            array_column($this->logged, 1)
+        );
     }
 
     public function testAThemeWithoutTheCardIsLoggedOnce(): void
