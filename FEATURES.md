@@ -185,6 +185,12 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 - The browser asks YouTube or Vimeo for something only for such a video, and not before that moment: for the player's
   script and the player, and for a preview picture if the video has no fallback picture of its own. A slide that nobody
   turns to, or that only passes, asks for nothing. The README names the addresses.
+- A video file, in Page Builder's *Video* element or typed as HTML, loads when the panel opens, not before, and stops
+  when the panel closes. One that plays by itself goes on at the next opening. A *Video* element with an address of
+  YouTube or Vimeo shows nothing in a panel, because frames are removed.
+- A Page Builder *Map* shows its places, with the controls and the style that the merchant has set, and a click on a place
+  shows its details. Google is asked for it when the panel has been open for 0.4 seconds, not before. Without a location,
+  or without the store's key for Google Maps, it takes no room.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
@@ -192,6 +198,7 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
+  - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;
   - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
