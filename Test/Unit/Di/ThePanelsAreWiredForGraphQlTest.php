@@ -13,8 +13,7 @@ use BlueFairy\MegaMenuHyva\Plugin\Panel\LoadTheProductCard;
 use BlueFairy\MegaMenuHyva\Plugin\Panel\ShowThePlainProductCard;
 use Hyva\Theme\ViewModel\ProductList;
 use Hyva\Theme\ViewModel\ProductListItem;
-use Magento\Catalog\Model\Api\SearchCriteria\ProductCollectionProcessor;
-use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
+use Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor\ProductWebsiteFilter;
 use Magento\Framework\View\Model\Layout\Merge;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -26,6 +25,13 @@ use PHPUnit\Framework\TestCase;
 #[CoversNothing]
 class ThePanelsAreWiredForGraphQlTest extends TestCase
 {
+    private const PROCESSOR = 'BlueFairy\MegaMenuHyva\Model\Panel\ProductCollectionProcessor';
+
+    private const FILTERS = 'BlueFairy\MegaMenuHyva\Model\Panel\ProductFilterProcessor';
+
+    private const MAGENTOS_FILTERS = 'Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor'
+        . '\ProductFilterProcessor';
+
     private static function xml(string $file): \SimpleXMLElement
     {
         $xml = simplexml_load_file(dirname(__DIR__, 3) . '/' . $file);
@@ -73,9 +79,40 @@ class ThePanelsAreWiredForGraphQlTest extends TestCase
         }
 
         self::assertSame([ProductList::class, Merge::class], array_keys($arguments));
-        self::assertSame(ProductCollectionProcessor::class, $arguments[ProductList::class]);
-        self::assertTrue(is_a(ProductCollectionProcessor::class, CollectionProcessorInterface::class, true));
+        self::assertSame(self::PROCESSOR, $arguments[ProductList::class]);
         self::assertNotSame('', $arguments[Merge::class]);
+    }
+
+    /** With a filter less, Hyvä's slider has no products. Magento has these for a page, and others for GraphQL. */
+    public function testTheSliderHasTheFiltersOfAPage(): void
+    {
+        $catalog = dirname((string) (new \ReflectionClass(ProductWebsiteFilter::class))->getFileName(), 6);
+        $magentos = simplexml_load_file($catalog . '/etc/di.xml');
+        self::assertInstanceOf(\SimpleXMLElement::class, $magentos);
+        $expected = self::items($magentos, self::MAGENTOS_FILTERS);
+        self::assertSame(ProductWebsiteFilter::class, $expected['website_id'] ?? null, 'control');
+
+        $ours = self::xml('etc/graphql/di.xml');
+        self::assertSame($expected, self::items($ours, self::FILTERS));
+        $processors = self::items($ours, self::PROCESSOR);
+        self::assertSame(['filters', 'sorting', 'pagination'], array_keys($processors));
+        self::assertSame(self::FILTERS, $processors['filters']);
+        foreach (array_merge($expected, array_diff_key($processors, ['filters' => true])) as $class) {
+            self::assertTrue(class_exists($class), $class);
+        }
+    }
+
+    /**
+     * @return array<string, string> the items of the only argument of a virtual type
+     */
+    private static function items(\SimpleXMLElement $xml, string $type): array
+    {
+        $items = [];
+        foreach ($xml->xpath('/config/virtualType[@name="' . $type . '"]/arguments/argument/item') ?: [] as $item) {
+            $items[(string) $item['name']] = trim((string) $item);
+        }
+
+        return $items;
     }
 
     /** What the pages of a store do must not depend on any of this. */

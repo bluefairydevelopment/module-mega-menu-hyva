@@ -12,13 +12,20 @@ use BlueFairy\MegaMenu\Test\Integration\Helper\ProductWidget;
 use BlueFairy\MegaMenu\Test\Integration\Helper\RestrictedMenu;
 use BlueFairy\MegaMenu\Test\Integration\Helper\Shoppers;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\HyvaCards;
+use BlueFairy\MegaMenuHyva\Test\Integration\Helper\LoadedCards;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\OpensPanels;
 use BlueFairy\MegaMenuHyva\Test\Integration\Helper\ThemeOfTheStore;
+use Magento\Bundle\Test\Fixture\Link as BundleLinkFixture;
+use Magento\Bundle\Test\Fixture\Option as BundleOptionFixture;
+use Magento\Bundle\Test\Fixture\Product as BundleFixture;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
+use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\Framework\App\Config\MutableScopeConfigInterface;
-use Magento\Framework\View\LayoutInterface;
 use Magento\GraphQlCache\Controller\AbstractGraphqlCacheTest;
+use Magento\Store\Model\ScopeInterface;
+use Magento\TestFramework\Fixture\DataFixture;
+use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -92,20 +99,24 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
         $cards->assertNothingDead();
     }
 
-    /**
-     * @magentoDataFixture Magento/Bundle/_files/product.php
-     */
+    /** Made with Magento's fixture classes: its file for a bundle takes ids that a store with sample data has already. */
+    #[DataFixture(ProductFixture::class, ['sku' => 'm1251-part', 'price' => 10], 'part')]
+    #[DataFixture(BundleLinkFixture::class, ['sku' => '$part.sku$'], 'link')]
+    #[DataFixture(BundleOptionFixture::class, ['product_links' => ['$link$']], 'option')]
+    #[DataFixture(
+        BundleFixture::class,
+        ['sku' => 'm1251-bundle', 'name' => 'M1251 bundle', '_options' => ['$option$']],
+        'bundle'
+    )]
     public function testABundleLinksToItsPageWithoutAConfigureButton(): void
     {
-        $cards = $this->cardsFor(
-            Shoppers::GUEST,
-            $this->addPanel('M1251 Bundle', $this->widget($this->idOf('bundle-product')))
-        );
+        $bundleId = (int) DataFixtureStorageManager::getStorage()->get('bundle')->getId();
+        $cards = $this->cardsFor(Shoppers::GUEST, $this->addPanel('M1251 Bundle', $this->widget($bundleId)));
 
-        self::assertSame(['Bundle Product'], $cards->names());
-        self::assertNotSame('no price', $cards->price('Bundle Product'));
-        self::assertStringContainsString('/bundle-product', $cards->link('Bundle Product'));
-        $text = $cards->text('Bundle Product');
+        self::assertSame(['M1251 bundle'], $cards->names());
+        self::assertNotSame('no price', $cards->price('M1251 bundle'));
+        self::assertStringContainsString('/m1251-bundle', $cards->link('M1251 bundle'));
+        $text = $cards->text('M1251 bundle');
         self::assertStringNotContainsString('Configure', $text);
         self::assertStringContainsString('The price depends on the options', $text, 'the note for screen readers');
         $cards->assertNothingDead();
@@ -113,8 +124,12 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
 
     public function testAProductOutOfStockSaysSo(): void
     {
-        $this->objectManager->get(MutableScopeConfigInterface::class)
-            ->setValue('cataloginventory/options/show_out_of_stock', '1');
+        // For the shopper's store view, and for the admin's, in which the products are saved and indexed. A value for
+        // the default scope would not reach either of them here.
+        foreach (['default', 'admin'] as $store) {
+            $this->objectManager->get(MutableScopeConfigInterface::class)
+                ->setValue('cataloginventory/options/show_out_of_stock', '1', ScopeInterface::SCOPE_STORE, $store);
+        }
         [$sold, $desk] = $this->addProducts('Sold lamp', 'Desk lamp');
         RestrictedMenu::asAdmin(fn () => $this->objectManager->create(Product::class)->setStoreId(0)->load($sold)
             ->setStockData(['use_config_manage_stock' => 0, 'manage_stock' => 1, 'is_in_stock' => 0, 'qty' => 0])
@@ -170,18 +185,25 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
 
     public function testSeveralPanelsInOneRequestHaveTheirProducts(): void
     {
+        $loaded = LoadedCards::count();
         [$desk, $floor] = $this->addProducts('Desk lamp', 'Floor lamp');
         $shared = $this->widget($desk);
+        // The menu asks for one panel at a time; another client can ask for several, also for a block of text first.
+        $text = $this->addPanel('M1251 Text', $this->addBlock('<p>New lamps</p>'));
         $first = $this->addPanel('M1251 First', $shared);
         $second = $this->addPanel('M1251 Second', $shared);
         $other = $this->addPanel('M1251 Other', $this->widget($floor));
 
         $names = array_map(
             static fn (string $html): array => (new HyvaCards($html))->names(),
-            $this->blocksFor(Shoppers::GUEST, $first, $second, $other)
+            $this->blocksFor(Shoppers::GUEST, $text, $first, $second, $other)
         );
 
-        self::assertSame([$first => ['Desk lamp'], $second => ['Desk lamp'], $other => ['Floor lamp']], $names);
+        self::assertSame(
+            [$text => [], $first => ['Desk lamp'], $second => ['Desk lamp'], $other => ['Floor lamp']],
+            $names
+        );
+        self::assertSame(1, $loaded->times(), 'loaded once for all panels');
     }
 
     /**
@@ -220,21 +242,23 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
     /** Text, pictures and links need no product card: the panel does not load it. */
     public function testABlockOfTextLoadsNoProductCard(): void
     {
+        $loaded = LoadedCards::count();
         $text = $this->addPanel('M1251 Text', $this->addBlock('<p>New lamps: {{store url="lamps"}}</p>'));
         [$lamp] = $this->addProducts('Desk lamp');
         $widget = $this->addPanel('M1251 Lamp', $this->widget($lamp));
 
         self::assertStringContainsString('New lamps', $this->blocksFor(Shoppers::GUEST, $text)[$text]);
-        self::assertFalse($this->hasProductCard(), 'loaded for a block of text');
+        self::assertSame(0, $loaded->times(), 'loaded for a block of text');
 
-        $this->blocksFor(Shoppers::GUEST, $widget);
-        self::assertTrue($this->hasProductCard(), 'control: not loaded for a widget either');
+        self::assertSame(['Desk lamp'], $this->cardsFor(Shoppers::GUEST, $widget)->names(), 'a widget after a text');
+        self::assertSame(1, $loaded->times(), 'control: not counted for a widget either');
     }
 
     /** One installation can have store views with Hyvä and with Luma. */
     public function testAStoreViewWithLumaKeepsLumasProducts(): void
     {
         ThemeOfTheStore::set(ThemeOfTheStore::LUMA);
+        $loaded = LoadedCards::count();
         [$lamp] = $this->addProducts('Desk lamp');
         $categoryId = $this->addPanel('M1251 Luma', $this->widget($lamp));
 
@@ -244,7 +268,7 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
         self::assertStringContainsString('<li class="product-item', $html);
         self::assertStringContainsString('action tocart primary', $html, 'Luma\'s button is gone');
         self::assertSame([], (new HyvaCards($html))->names(), 'control: these are no cards of Hyvä');
-        self::assertFalse($this->hasProductCard(), 'the card of Hyvä was loaded');
+        self::assertSame(0, $loaded->times(), 'the card of Hyvä was loaded');
     }
 
     /**
@@ -271,10 +295,5 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
     private function idOf(string $sku): int
     {
         return (int) $this->objectManager->get(ProductRepositoryInterface::class)->get($sku)->getId();
-    }
-
-    private function hasProductCard(): bool
-    {
-        return (bool) $this->objectManager->get(LayoutInterface::class)->getBlock('product_list_item');
     }
 }
