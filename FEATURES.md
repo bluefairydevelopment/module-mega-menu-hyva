@@ -161,7 +161,11 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 - The products stand in rows, as many in each as the panel has room for. That holds for Page Builder's carousel and for
   Hyvä's product slider too: all their products show at once, without arrows, dots or autoplay.
 - Page Builder's *Slider* turns with the arrows and dots that are switched on in it, with Hyvä's own slider script. It does
-  not turn by itself, on a page or in a panel: Hyvä 1.4 and later have no autoplay and no endless loop for it.
+  not turn by itself, on a page or in a panel: Hyvä 1.4 and later have no autoplay and no endless loop for it. The arrows
+  and the look of the slider come from the theme; a theme with older copies of them can show it in another way (see
+  *CMS block content not rendering* in the README).
+- When the arrow that has the keyboard focus goes out at the first or last slide, the focus moves to the slides, so that
+  Escape still brings it back to the menu.
 - Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
   the panel.
 - Page Builder's styles are left out with the other `<style>` elements, so colours, spacing, minimum heights and background
