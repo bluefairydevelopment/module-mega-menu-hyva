@@ -262,17 +262,19 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                              The classes put the products of a widget, a carousel or a slider
                                              into rows, as many in each as the panel has room for: Hyvä's own
                                              count follows the window, and nothing in a panel turns a carousel.
+                                             showSliderInRows() marks a slider of products with
+                                             data-product-rows; one with banners has no mark.
                                              A long name or price breaks inside its card. -->
                                         <template x-if="isCmsBlock">
                                             <div
                                                 class="megamenu-cms-block
                                                        [&_.block-products-list.grid_.mx-auto.grid]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]
-                                                       [&_[data-slider-type]_[data-track]]:grid
-                                                       [&_[data-slider-type]_[data-track]]:grid-flow-row
-                                                       [&_[data-slider-type]_[data-track]]:auto-cols-auto
-                                                       [&_[data-slider-type]_[data-track]]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]
-                                                       [&_[data-slider-type]_[data-track]]:snap-none
-                                                       [&_[data-slider-type]_[data-track]]:overflow-visible
+                                                       [&_[data-product-rows]_[data-track]]:grid
+                                                       [&_[data-product-rows]_[data-track]]:grid-flow-row
+                                                       [&_[data-product-rows]_[data-track]]:auto-cols-auto
+                                                       [&_[data-product-rows]_[data-track]]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]
+                                                       [&_[data-product-rows]_[data-track]]:snap-none
+                                                       [&_[data-product-rows]_[data-track]]:overflow-visible
                                                        [&_.product-item]:min-w-0
                                                        [&_.product-item]:[overflow-wrap:anywhere]
                                                        [&_.product-item_.price]:whitespace-normal"
@@ -666,7 +668,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         }
                     });
                 });
-                root.querySelectorAll('[data-slider-type]').forEach(slider => this.showSliderInRows(slider, panelId));
+                // Hyvä has the same attribute on a slider of banners or other content. That one stays as it is.
+                root.querySelectorAll('[data-slider-type]').forEach(slider => {
+                    if (slider.querySelector('.product-item')) {
+                        this.showSliderInRows(slider, panelId);
+                    }
+                });
                 return root.innerHTML;
             },
             // All products of a slider or carousel stand in rows in a panel, so everything that turns it goes: its
@@ -674,7 +681,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // The same block can be in several panels and on the page itself. An id may be there only once, so the
             // panel is added to the slider's own ids and to what names them. Other ids in a CMS block stay:
             // a merchant's styles can need them.
+            // The classes of the block's element find the slider by data-product-rows.
             showSliderInRows(slider, panelId) {
+                slider.setAttribute('data-product-rows', '');
                 slider.querySelectorAll('[data-prev], [data-next], [data-pager], [data-init-pager]')
                     .forEach(el => el.remove());
                 const inPanel = (id) => id + '-panel-' + panelId;
