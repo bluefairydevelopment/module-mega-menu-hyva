@@ -13,7 +13,11 @@ namespace BlueFairy\MegaMenuHyva\Model\Panel;
  *
  * A panel comes from GraphQL into a page that need not have the scripts of a product list. So everything that needs one
  * is taken out: buttons, fields, swatches and Alpine's attributes. SVG drawings are left out too, because the menu
- * removes them in the browser. What has nothing in it after that goes as well, such as the stars of a rating.
+ * removes them in the browser. So is what a shopper would not see without its script, and a price that is behind a
+ * button. What has nothing in it after that goes as well.
+ *
+ * The card is written here and not by DOMDocument, which can leave a "<" in the value of an attribute as it is and put
+ * the value in single quotes. A product's name could then look like a tag to whatever reads the panel later.
  */
 class PlainProductCard
 {
@@ -23,6 +27,18 @@ class PlainProductCard
         . ' or @data-addto or @role="button"'
         . ' or (self::a and contains(concat(" ", normalize-space(@class), " "), " btn "))'
         . ' or contains(concat(" ", normalize-space(@class)), " swatch")]';
+
+    /** Hidden until its script runs, or a picture whose address a script would set. */
+    private const NEVER_SEEN = '//*[@' . MarkupWithoutScripts::HIDDEN . ']'
+        . ' | //*[(self::img or self::source) and not(normalize-space(@src)) and not(normalize-space(@srcset))]';
+
+    /**
+     * What stands beside the button that shows a price below the minimum advertised one. Without the button the higher
+     * price would stand there alone, struck through. Another button of this kind only explains such a price.
+     */
+    private const PRICE_BEHIND_A_BUTTON = '//*[@data-msrp-data and not(contains(@data-msrp-data, \'"type":"help"\'))]'
+        . '/../*[contains(concat(" ", normalize-space(@class), " "), " map-old-price ")'
+        . ' or contains(concat(" ", normalize-space(@class), " "), " map-fallback-price ")]';
 
     /** The same product can be in several panels of a page, and an id may be there only once. */
     private const NAMES_AN_ID = '//@id | //@for | //@aria-labelledby | //@aria-describedby | //@aria-controls'
@@ -41,6 +57,24 @@ class PlainProductCard
         'th',
         'track',
         'video',
+        'wbr',
+    ];
+
+    /** Elements without an end tag. */
+    private const VOID = [
+        'area',
+        'base',
+        'br',
+        'col',
+        'embed',
+        'hr',
+        'img',
+        'input',
+        'link',
+        'meta',
+        'param',
+        'source',
+        'track',
         'wbr',
     ];
 
@@ -70,7 +104,9 @@ class PlainProductCard
             return null;
         }
         $xpath = new \DOMXPath($body);
-        foreach ([self::NEEDS_A_SCRIPT, self::NAMES_AN_ID] as $path) {
+        // The price first: it is found by its button.
+        $paths = [self::PRICE_BEHIND_A_BUTTON, self::NEEDS_A_SCRIPT, self::NEVER_SEEN, self::NAMES_AN_ID];
+        foreach ($paths as $path) {
             $this->remove($xpath->query($path) ?: []);
         }
 
@@ -132,12 +168,52 @@ class PlainProductCard
         foreach (iterator_to_array($body?->childNodes ?? []) as $place => $part) {
             foreach ($place === 0 ? iterator_to_array($part->childNodes) : [$part] as $node) {
                 if (!$this->prune($node)) {
-                    $html .= (string) $document->saveHTML($node);
+                    $html .= $this->markupOf($node);
                 }
             }
         }
 
         return $html;
+    }
+
+    /**
+     * One element with everything in it, or one text.
+     *
+     * @param \DOMNode $node
+     * @return string
+     */
+    private function markupOf(\DOMNode $node): string
+    {
+        if ($node instanceof \DOMText) {
+            return $this->escaped((string) $node->nodeValue);
+        }
+        if (!$node instanceof \DOMElement) {
+            return '';
+        }
+        $html = '<' . $node->nodeName;
+        foreach ($node->attributes as $attribute) {
+            $html .= ' ' . $attribute->nodeName . '="' . $this->escaped((string) $attribute->nodeValue) . '"';
+        }
+        $html .= '>';
+        if (in_array($node->nodeName, self::VOID, true)) {
+            return $html;
+        }
+        foreach ($node->childNodes as $child) {
+            $html .= $this->markupOf($child);
+        }
+
+        return $html . '</' . $node->nodeName . '>';
+    }
+
+    /**
+     * A text in which nothing can be taken for a tag or for the end of a value.
+     *
+     * @param string $text
+     * @return string
+     */
+    private function escaped(string $text): string
+    {
+        return strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '"' => '&quot;']);
     }
 
     /**

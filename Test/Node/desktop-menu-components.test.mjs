@@ -1049,6 +1049,62 @@ test("the panel component takes its item's cached panel", () => {
     assert.equal(panelFor(data).panel, data);
 });
 
+// An element with what showSliderInRows() asks of one. Its children are given with the selectors that find them.
+function element(attributes, found = {}) {
+    const values = new Map(Object.entries(attributes));
+    return {
+        isRemoved: false,
+        get attributes() {
+            return [...values].map(([name, value]) => ({ name, value }));
+        },
+        setAttribute: (name, value) => values.set(name, value),
+        removeAttribute: (name) => values.delete(name),
+        remove() {
+            this.isRemoved = true;
+        },
+        querySelectorAll: (selector) => found[selector] ?? [],
+        written: () => Object.fromEntries(values)
+    };
+}
+
+test('a product slider stands in rows, with ids of its panel', () => {
+    const next = element({ 'data-next': '' });
+    const skip = element({ href: '#lamps-slider-end', class: 'sr-only' });
+    const track = element({ 'data-track': '', tabindex: '0', 'aria-live': 'polite' });
+    const card = element({ id: 'lamps-7', role: 'tabpanel' });
+    const link = element({ href: 'https://shop.example/lamp.html#more', title: ':a @b' });
+    const named = element({ 'aria-labelledby': 'lamps  title', '@click': 'go', ':class': 'c' });
+    const slider = element(
+        { id: 'lamps', 'data-slider-type': 'generic', 'x-data': '', 'x-snap-slider.group-pager': '' },
+        {
+            '[data-prev], [data-next], [data-pager], [data-init-pager]': [next],
+            '*': [skip, track, card, link, named],
+            '[data-track], [data-track] > [role="tabpanel"]': [track, card]
+        }
+    );
+
+    root().showSliderInRows(slider, 42);
+
+    assert.equal(next.isRemoved, true);
+    assert.deepEqual(slider.written(), { id: 'lamps-panel-42', 'data-slider-type': 'generic' });
+    assert.deepEqual(skip.written(), { href: '#lamps-slider-end-panel-42', class: 'sr-only' });
+    assert.deepEqual(track.written(), { 'data-track': '' });
+    assert.deepEqual(card.written(), { id: 'lamps-7-panel-42' });
+    assert.deepEqual(link.written(), { href: 'https://shop.example/lamp.html#more', title: ':a @b' });
+    assert.deepEqual(named.written(), { 'aria-labelledby': 'lamps-panel-42 title-panel-42' });
+});
+
+test('a CMS block is cleaned for its own panel', () => {
+    const cms = panelFor({ columns: [], featured: { type: 'cms_block', cms_block_content: '<p>Hi</p>' } });
+    const asked = [];
+    cms.sanitizeCmsHtml = (...given) => {
+        asked.push(given);
+        return 'clean';
+    };
+    assert.equal(cms.cmsBlockHtml(), 'clean');
+    assert.deepEqual(asked, [['<p>Hi</p>', 9]]);
+});
+
 test('featured kinds and the grid', () => {
     const cms = panelFor({
         columns: [],

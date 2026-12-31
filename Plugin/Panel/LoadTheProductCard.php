@@ -11,8 +11,11 @@ namespace BlueFairy\MegaMenuHyva\Plugin\Panel;
 use BlueFairy\MegaMenu\Model\Log\FailureCodes;
 use BlueFairy\MegaMenu\Model\Panel\BlockContent;
 use BlueFairy\MegaMenu\Model\Panel\CmsBlockRendering;
+use BlueFairy\MegaMenuHyva\Model\Panel\BuiltLayout;
 use Hyva\Theme\Service\CurrentTheme;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
+use Magento\Framework\View\Layout;
 use Magento\Framework\View\LayoutInterface;
 use Psr\Log\LoggerInterface;
 
@@ -37,6 +40,9 @@ class LoadTheProductCard implements ResetAfterRequestInterface
     /** The theme's handle puts scripts there. Every page has it; without it, Magento logs an error each time. */
     private const END_OF_THE_PAGE = '<body><container name="before.body.end" label="Before Body End"/></body>';
 
+    /** Seconds for which the same reason is not logged again: everybody can ask for a panel. */
+    private const LOG_AGAIN_AFTER = 3600;
+
     /** @var bool */
     private bool $isTried = false;
 
@@ -46,13 +52,17 @@ class LoadTheProductCard implements ResetAfterRequestInterface
      * @param BlockContent $blockContent
      * @param FailureCodes $failureCodes
      * @param LoggerInterface $logger
+     * @param BuiltLayout $builtLayout
+     * @param CacheInterface $cache knows what was logged in the last hour
      */
     public function __construct(
         private readonly LayoutInterface $layout,
         private readonly CurrentTheme $currentTheme,
         private readonly BlockContent $blockContent,
         private readonly FailureCodes $failureCodes,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly BuiltLayout $builtLayout,
+        private readonly CacheInterface $cache
     ) {
     }
 
@@ -61,7 +71,7 @@ class LoadTheProductCard implements ResetAfterRequestInterface
      *
      * @param CmsBlockRendering $subject
      * @param callable $render
-     * @param string $content the block's content as it is stored
+     * @param string $content the block's content as Magento's filter gets it
      * @return array<int, mixed>|null always null: the arguments stay as they are
      * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
@@ -105,19 +115,28 @@ class LoadTheProductCard implements ResetAfterRequestInterface
         $update->addUpdate(self::END_OF_THE_PAGE);
         $this->layout->generateXml();
         $this->layout->generateElements();
+        if ($this->layout instanceof Layout) {
+            // One of the blocks can bring Magento's own builder, which would make all of them a second time.
+            $this->layout->setBuilder($this->builtLayout);
+        }
         if (!$this->layout->getBlock(self::CARD)) {
             $this->warn(['missing' => self::CARD]);
         }
     }
 
     /**
-     * Log why products are missing.
+     * Log why products are missing, once an hour for each reason.
      *
      * @param array<string, string> $context
      * @return void
      */
     private function warn(array $context): void
     {
+        $key = 'bluefairy_megamenu_hyva_no_card_' . sha1(implode(' ', $context));
+        if ($this->cache->load($key)) {
+            return;
+        }
+        $this->cache->save('1', $key, [], self::LOG_AGAIN_AFTER);
         $this->logger->warning(
             'BlueFairy MegaMenuHyva: could not load the product card of the Hyvä theme; a panel whose CMS block has a '
             . 'product widget is shown without the products.',

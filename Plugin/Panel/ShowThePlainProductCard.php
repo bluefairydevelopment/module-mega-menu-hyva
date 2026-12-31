@@ -20,8 +20,11 @@ use Psr\Log\LoggerInterface;
  */
 class ShowThePlainProductCard
 {
-    /** With this on the list, Hyvä does not build the swatches at all. Before 1.4.3 it knows the second name only. */
-    private const NO_SWATCHES = ['hide_details', 'hideDetails'];
+    /**
+     * With these on the list, Hyvä does not build the swatches and does not read the rating of each product. Before
+     * 1.4.3 it knows the second name of the first one only.
+     */
+    private const NOT_IN_A_PANEL = ['hide_details', 'hideDetails', 'hide_rating_summary'];
 
     /**
      * @param CmsBlockRendering $rendering
@@ -74,7 +77,7 @@ class ShowThePlainProductCard
             return $render();
         }
 
-        $card = $this->plainCard->of($this->withoutSwatches($parentBlock, $render));
+        $card = $this->plainCard->of($this->withoutWhatIsNotShown($parentBlock, $render));
         if ($card === null) {
             $this->logger->warning(
                 'BlueFairy MegaMenuHyva: could not read the product card of the Hyvä theme; the product is left out of '
@@ -87,20 +90,20 @@ class ShowThePlainProductCard
     }
 
     /**
-     * Render with the swatches switched off, and put the list back as it was, also after a failure.
+     * Render with the swatches and the rating switched off, and put the list back as it was, also after a failure.
      *
      * @param AbstractBlock $list
      * @param callable $render
      * @return string
      */
-    private function withoutSwatches(AbstractBlock $list, callable $render): string
+    private function withoutWhatIsNotShown(AbstractBlock $list, callable $render): string
     {
-        $before = array_intersect_key((array) $list->getData(), array_flip(self::NO_SWATCHES));
-        $list->addData(array_fill_keys(self::NO_SWATCHES, true));
+        $before = array_intersect_key((array) $list->getData(), array_flip(self::NOT_IN_A_PANEL));
+        $list->addData(array_fill_keys(self::NOT_IN_A_PANEL, true));
         try {
             return $render();
         } finally {
-            foreach (self::NO_SWATCHES as $key) {
+            foreach (self::NOT_IN_A_PANEL as $key) {
                 if (array_key_exists($key, $before)) {
                     $list->setData($key, $before[$key]);
                 } else {

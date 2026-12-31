@@ -17,15 +17,22 @@ namespace BlueFairy\MegaMenuHyva\Model\Panel;
  *
  * Left out are attributes that begin with "@", ":", "x-" or "on", comments, scripts, styles, drawings (SVG),
  * templates, and elements whose content is not markup. A form becomes a plain element with the same classes and data
- * attributes. Text stays text: "&lt;b&gt;" is never turned into a tag.
+ * attributes. Text stays text: "&lt;b&gt;" is never turned into a tag. An element with "x-cloak" is hidden until its
+ * script runs: it gets an attribute that says so ({@see self::HIDDEN}).
  */
 class MarkupWithoutScripts
 {
+    /** On an element that a shopper does not see without its script. */
+    public const HIDDEN = 'data-megamenu-hidden';
+
     /** The content of these is no markup, so a browser looks for nothing but their end tag. */
     private const RAW = ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
 
     /** These are left out with everything in them. */
-    private const WHOLE = ['svg', 'math', 'template'];
+    private const WHOLE = [...self::DRAWINGS, 'template'];
+
+    /** In these every element can be closed at once, and a <title> or a <style> is an element like others. */
+    private const DRAWINGS = ['svg', 'math'];
 
     /** What only a form can have. */
     private const FORM_ATTRIBUTES = [
@@ -85,6 +92,7 @@ class MarkupWithoutScripts
     private function pieces(string $html): \Generator
     {
         $length = strlen($html);
+        $drawings = 0;
         for ($at = 0; $at < $length;) {
             $text = strcspn($html, '<', $at);
             if ($text > 0) {
@@ -109,11 +117,15 @@ class MarkupWithoutScripts
                 // A browser shows nothing of a tag that does not end.
                 return;
             }
-            if (in_array($name, self::RAW, true)) {
+            $isClosed = !$isEnd && $html[$at - 2] === '/';
+            if (in_array($name, self::DRAWINGS, true)) {
+                $drawings = $isEnd ? max(0, $drawings - 1) : $drawings + ($isClosed ? 0 : 1);
+            }
+            if ($drawings === 0 && in_array($name, self::RAW, true)) {
                 $at = $isEnd ? $at : $this->endOfRaw($html, $at, $name);
                 continue;
             }
-            yield $isEnd ? ['end', $name, [], false] : ['start', $name, $attributes, $html[$at - 2] === '/'];
+            yield $isEnd ? ['end', $name, [], false] : ['start', $name, $attributes, $isClosed];
         }
     }
 
@@ -170,6 +182,9 @@ class MarkupWithoutScripts
                 return [$attributes, $at];
             }
             $name = strtolower((string) ($part[2] ?? ''));
+            if ($name === 'x-cloak') {
+                $attributes[self::HIDDEN] = '';
+            }
             // Of two with the same name a browser takes the first.
             if (!isset($attributes[$name]) && preg_match(self::PLAIN_ATTRIBUTE, $name) === 1) {
                 $attributes[$name] = (string) ($part[3] ?? '');

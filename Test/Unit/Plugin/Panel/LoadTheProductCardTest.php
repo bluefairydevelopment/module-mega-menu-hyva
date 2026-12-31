@@ -11,12 +11,17 @@ namespace BlueFairy\MegaMenuHyva\Test\Unit\Plugin\Panel;
 use BlueFairy\MegaMenu\Model\Log\FailureCodes;
 use BlueFairy\MegaMenu\Model\Panel\BlockContent;
 use BlueFairy\MegaMenu\Model\Panel\CmsBlockRendering;
+use BlueFairy\MegaMenuHyva\Model\Panel\BuiltLayout;
 use BlueFairy\MegaMenuHyva\Plugin\Panel\LoadTheProductCard;
 use Hyva\Theme\Service\CurrentTheme;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\View\Element\AbstractBlock;
+use Magento\Framework\View\Layout;
+use Magento\Framework\View\Layout\BuilderInterface;
 use Magento\Framework\View\Layout\ProcessorInterface;
 use Magento\Framework\View\LayoutInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -24,6 +29,7 @@ use Psr\Log\LoggerInterface;
  * M2MAP-1251: when Hyvä's product card is put into the layout of a GraphQL request, and how.
  */
 #[CoversClass(LoadTheProductCard::class)]
+#[UsesClass(BuiltLayout::class)]
 class LoadTheProductCardTest extends TestCase
 {
     private const WIDGET = '<p>{{widget type="A"}}</p>';
@@ -34,17 +40,24 @@ class LoadTheProductCardTest extends TestCase
     /** @var array<int, array{string, array<string, string>}> */
     private array $logged = [];
 
+    /** @var array<string, int|null> what is in the cache => for how many seconds */
+    private array $cached = [];
+
+    private ?BuilderInterface $builder = null;
+
     /**
      * @param bool $isHyva
      * @param bool $hasCard whether the layout has the card before
      * @param bool $getsCard whether the handles bring it
      * @param \Throwable|null $failure what loading the handles throws
+     * @param class-string<LayoutInterface> $class
      */
     private function plugin(
         bool $isHyva = true,
         bool $hasCard = false,
         bool $getsCard = true,
-        ?\Throwable $failure = null
+        ?\Throwable $failure = null,
+        string $class = LayoutInterface::class
     ): LoadTheProductCard {
         $update = $this->createStub(ProcessorInterface::class);
         $update->method('load')->willReturnCallback(
@@ -64,7 +77,17 @@ class LoadTheProductCardTest extends TestCase
                 return $update;
             }
         );
-        $layout = $this->createStub(LayoutInterface::class);
+        $layout = $this->createStub($class);
+        if ($layout instanceof Layout) {
+            $layout->method('setBuilder')->willReturnCallback(
+                function (BuilderInterface $builder) use ($layout): LayoutInterface {
+                    $this->done[] = 'builder';
+                    $this->builder = $builder;
+
+                    return $layout;
+                }
+            );
+        }
         $layout->method('getUpdate')->willReturn($update);
         $layout->method('generateXml')->willReturnCallback(function () use ($layout): LayoutInterface {
             $this->done[] = 'xml';
@@ -94,7 +117,27 @@ class LoadTheProductCardTest extends TestCase
             }
         );
 
-        return new LoadTheProductCard($layout, $theme, new BlockContent(), new FailureCodes(), $logger);
+        $cache = $this->createStub(CacheInterface::class);
+        $cache->method('load')->willReturnCallback(
+            fn (string $key): string|false => array_key_exists($key, $this->cached) ? '1' : false
+        );
+        $cache->method('save')->willReturnCallback(
+            function (string $data, string $key, array $tags = [], ?int $seconds = null): bool {
+                $this->cached[$key] = $seconds;
+
+                return true;
+            }
+        );
+
+        return new LoadTheProductCard(
+            $layout,
+            $theme,
+            new BlockContent(),
+            new FailureCodes(),
+            $logger,
+            new BuiltLayout($layout),
+            $cache
+        );
     }
 
     private static function before(LoadTheProductCard $plugin, string $content = self::WIDGET): void
@@ -116,6 +159,16 @@ class LoadTheProductCardTest extends TestCase
             'elements',
         ], $this->done);
         self::assertSame([], $this->logged);
+    }
+
+    /** Making the blocks can bring Magento's builder, which makes them again when the next block is asked for. */
+    public function testMagentosLayoutIsToldThatItIsBuilt(): void
+    {
+        self::before($this->plugin(class: Layout::class));
+
+        self::assertSame(['xml', 'elements', 'builder'], array_slice($this->done, -3));
+        self::assertInstanceOf(Layout::class, $this->builder?->build());
+        self::assertSame('builder', end($this->done), 'the builder makes blocks');
     }
 
     public function testItIsLoadedOnceForAllPanelsOfARequest(): void
@@ -178,7 +231,8 @@ class LoadTheProductCardTest extends TestCase
         self::assertSame(['missing' => 'product_list_item'], $this->logged[0][1]);
     }
 
-    public function testTheNextRequestTriesAgain(): void
+    /** Everybody can ask for a panel, so the log must not grow with each request. */
+    public function testTheNextRequestTriesAgainAndLogsTheSameOnceAnHour(): void
     {
         $plugin = $this->plugin(getsCard: false);
         self::before($plugin);
@@ -186,6 +240,16 @@ class LoadTheProductCardTest extends TestCase
         self::before($plugin);
 
         self::assertCount(8, $this->done);
-        self::assertCount(2, $this->logged);
+        self::assertCount(1, $this->logged);
+        self::assertSame([3600], array_values($this->cached));
+
+        $this->cached = [];
+        $plugin->_resetState();
+        self::before($plugin);
+        self::assertCount(2, $this->logged, 'after the hour');
+
+        $plugin = $this->plugin(failure: new \RuntimeException());
+        self::before($plugin);
+        self::assertCount(3, $this->logged, 'another reason');
     }
 }
