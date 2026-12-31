@@ -32,6 +32,9 @@ const browser = {
     observed: [],
     // The sliders that Hyvä's class was asked for: [element, options].
     sliders: [],
+    // The page's window, and the scripts that are in the page.
+    window: null,
+    scripts: [],
     // Whether the theme has that class, and how many elements its arrows' template has side by side.
     hasSliders: true,
     arrows: 1,
@@ -45,6 +48,10 @@ afterEach(() => {
     browser.sliders = [];
     browser.hasSliders = true;
     browser.arrows = 1;
+    browser.scripts = [];
+    delete browser.window.jarallax;
+    delete browser.window.VideoWorker;
+    timers.clear();
 });
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
@@ -94,7 +101,11 @@ function loadComponents() {
             },
             hasFocus: () => browser.hasFocus,
             body,
-            createElement: (name) => part(name),
+            createElement: (name) => (name === 'script' ? new Script() : part(name)),
+            get scripts() {
+                return browser.scripts;
+            },
+            head: { append: (script) => browser.scripts.push(script) },
             querySelector: (selector) => (selector === '[data-megamenu-slider-parts]' ? sliderParts() : null),
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
@@ -150,10 +161,27 @@ function loadComponents() {
         requestAnimationFrame: (run) => frames.push(run),
         console
     };
+    browser.window = sandbox.window;
     vm.runInNewContext(match[1], sandbox);
     assert.equal(typeof onInit, 'function', 'nothing listens for alpine:init');
     onInit();
     return registered;
+}
+
+// A script that is put into the page. It loads, or fails to, when the test says so.
+class Script extends EventTarget {
+    remove() {
+        browser.scripts = browser.scripts.filter((script) => script !== this);
+    }
+    arrives(name, content) {
+        browser.window[name] = content;
+        this.dispatchEvent(new Event('load'));
+        return settled();
+    }
+    fails() {
+        this.dispatchEvent(new Event('error'));
+        return settled();
+    }
 }
 
 // An element that the script makes or fills.
@@ -1235,6 +1263,27 @@ test('only a slider with products stands in rows; one with banners stays as it i
     assert.deepEqual(track.written(), { 'data-track': '' });
 });
 
+test("of the styles of a CMS block only those that the server has named as Page Builder's stay", () => {
+    const style = (attributes, textContent) => ({
+        ...element(attributes),
+        textContent,
+        hasAttribute: (name) => name in attributes,
+        isRemoved: false,
+        remove() {
+            this.isRemoved = true;
+        }
+    });
+    const rule = '#html-body [data-pb-style=A1]{color:red}';
+    const named = { 'data-megamenu-styles': '' };
+    const styles = [style(named, rule), style({}, rule), style(named, rule + '<b>')];
+    browser.parsed = element({}, { style: styles, '*': styles });
+    root().sanitizeCmsHtml('<section></section>', 9);
+    assert.deepEqual(
+        styles.map(({ isRemoved }) => isRemoved),
+        [false, true, true]
+    );
+});
+
 test('the classes for rows are for a slider with products only', () => {
     const classes = html.match(/\S*\[data-track\]\]:\S+/g) ?? [];
     assert.equal(classes.length, 6, 'control: the classes were not found');
@@ -1276,11 +1325,12 @@ test('a CMS block is set up once, when it is seen for the first time', () => {
     assert.deepEqual(browser.observed, [], 'it is still watched');
 });
 
-test('the sliders and the buttons of the same size of a block are set up, then the panel is placed again', () => {
+test('the sliders, buttons and videos of a block are set up, then the panel is placed again', () => {
     const cms = withCmsBlock();
     const done = [];
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
+    cms.setUpVideos = () => done.push('videos');
     const found = {
         '[data-content-type=buttons][data-same-width=true]': ['buttons'],
         '[data-content-type=slider]': ['first', 'second']
@@ -1293,6 +1343,7 @@ test('the sliders and the buttons of the same size of a block are set up, then t
         'buttons',
         ['first', 'megamenu-slider-9-1'],
         ['second', 'megamenu-slider-9-2'],
+        'videos',
         ['megamenu-content-changed', true]
     ]);
 });
@@ -1468,9 +1519,12 @@ test("in a theme without Hyvä's class the slides stay as they are, and the butt
     const slider = Object.assign(part('slider', {}, slides), { dataset: { showArrows: 'true', showDots: 'true' } });
     const links = [80, 190].map((offsetWidth) => ({ offsetWidth, style: {} }));
     const sent = [];
+    const found = {
+        '[data-content-type=slider]': [slider],
+        '[data-content-type=buttons][data-same-width=true]': [{ querySelectorAll: () => links }]
+    };
     withCmsBlock().setUpPageBuilder({
-        querySelectorAll: (selector) =>
-            selector === '[data-content-type=slider]' ? [slider] : [{ querySelectorAll: () => links }],
+        querySelectorAll: (selector) => found[selector] ?? [],
         dispatchEvent: ({ type }) => sent.push(type)
     });
     assert.deepEqual(slider.children, slides);
@@ -1480,6 +1534,259 @@ test("in a theme without Hyvä's class the slides stay as they are, and the butt
         ['190px', '190px']
     );
     assert.deepEqual(sent, ['megamenu-content-changed']);
+});
+
+const [PICTURES, VIDEOS] = ['https://shop.example/jarallax.min.js', 'https://shop.example/jarallax-video.min.js'];
+
+// An element with a video background: of a row, a banner or a slide.
+function place(kind, dataset = {}) {
+    return {
+        dataset: { videoFallbackSrc: '/tent.png', videoLazyLoad: 'true', parallaxSpeed: '0.3', ...dataset },
+        classList: { add: () => {} },
+        isInert: false,
+        slider: kind === 'slide' ? part('slider') : null,
+        closest(selector) {
+            if (selector === '[inert]') {
+                return this.isInert ? this : null;
+            }
+            if (selector === '[data-content-type=slider]') {
+                return this.slider;
+            }
+            assert.equal(selector, '[data-content-type=banner], [data-content-type=slide]');
+            return kind === 'row' ? null : this;
+        }
+    };
+}
+
+// The theme's function for backgrounds: it gives an element a video that the test can ask and tell. A video that is not
+// played only while it is in the window goes on when it is told to.
+function jarallax(element, options) {
+    if (options === 'destroy') {
+        element.isDestroyed = true;
+        return;
+    }
+    const heard = { play: [], pause: [] };
+    element.given = options;
+    element.told = [];
+    element.says = (what) => heard[what].forEach((run) => run());
+    element.jarallax = {
+        options: { videoLoop: true, videoPlayOnlyVisible: element.dataset.videoPlayOnlyVisible !== 'false' },
+        image: { $container: {} },
+        onScroll: () => element.told.push('look'),
+        video: {
+            on: (what, run) => heard[what].push(run),
+            play: () => element.told.push('play'),
+            pause: () => element.told.push('pause')
+        }
+    };
+}
+
+/** The videos of a block in a panel that has just opened, and the panel's own component. */
+function videosOf(...places) {
+    const cms = withCmsBlock();
+    cms.videoScripts = [PICTURES, VIDEOS];
+    const block = {
+        offsetWidth: 600,
+        querySelectorAll: (selector) => {
+            assert.equal(selector, '[data-background-type=video]');
+            return places;
+        }
+    };
+    cms.setUpVideos(block);
+    const resized = () => browser.observed.forEach(([, run]) => run());
+    resized();
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        resized();
+    };
+    return { cms, open: () => change(600), close: () => change(0) };
+}
+
+/** The same once the panel has been open for a while and the scripts are there. */
+async function playing(...places) {
+    browser.window.jarallax = jarallax;
+    browser.window.VideoWorker = {};
+    const panel = videosOf(...places);
+    wait(400);
+    await settled();
+    return panel;
+}
+
+test('the scripts for videos load one after the other, once a panel has been open for a while', async () => {
+    const banner = place('banner');
+    const { open, close } = videosOf(banner);
+    wait(399);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a pointer that passes loads a script');
+    close();
+    wait(1000);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a script is loaded for a panel that has closed');
+
+    open();
+    wait(400);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES]
+    );
+    await browser.scripts[0].arrives('jarallax', jarallax);
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES, VIDEOS]
+    );
+    assert.equal(banner.given, undefined, 'a video starts without its script');
+    await browser.scripts[1].arrives('VideoWorker', {});
+    assert.equal(banner.given.imgSrc, '/tent.png');
+    assert.equal(banner.given.speed, 0.3);
+    assert.equal(banner.given.videoLazyLoading, 'true');
+});
+
+test('a script that is on its way is not loaded twice, and one that failed is asked for again', async () => {
+    const [first, second] = [place('banner'), place('banner')];
+    const panel = videosOf(first);
+    videosOf(second);
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+    await browser.scripts[0].fails();
+    assert.deepEqual(browser.scripts, []);
+
+    panel.close();
+    panel.open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1, 'the script is not asked for again');
+});
+
+test('a panel that closes while the scripts load starts its videos at the next opening', async () => {
+    const banner = place('banner');
+    const { open, close } = videosOf(banner);
+    wait(400);
+    await settled();
+    close();
+    await browser.scripts[0].arrives('jarallax', jarallax);
+    await browser.scripts[1].arrives('VideoWorker', {});
+    assert.equal(banner.given, undefined, 'a video starts in a closed panel');
+    open();
+    wait(400);
+    await settled();
+    assert.ok(banner.given);
+});
+
+test('videos play in banners, in slides and in rows with their parallax on, as on a page', async () => {
+    const places = [
+        place('banner', { enableParallax: '0' }),
+        place('slide'),
+        place('row', { enableParallax: '1' }),
+        place('row', { enableParallax: '0' })
+    ];
+    await playing(...places);
+    assert.deepEqual(
+        places.map(({ given }) => given !== undefined),
+        [true, true, true, false]
+    );
+
+    videosOf(place('row', { enableParallax: '0' }));
+    wait(400);
+    assert.equal(browser.observed.length, 1, 'a block without a video is watched');
+});
+
+test('a video plays only in an open panel, and goes on at the next opening', async () => {
+    const [near, always] = [place('banner'), place('banner', { videoPlayOnlyVisible: 'false' })];
+    const { open, close } = await playing(near, always);
+    near.jarallax.video.play();
+    assert.deepEqual(near.told, ['play']);
+    assert.equal(near.given.disableVideo(), false);
+
+    close();
+    assert.deepEqual(near.told, ['play', 'pause']);
+    assert.equal(near.given.disableVideo(), true, 'a closed panel loads a video');
+    near.jarallax.video.play();
+    assert.deepEqual(near.told, ['play', 'pause'], 'a video plays in a closed panel');
+    near.says('play');
+    assert.deepEqual(near.told, ['play', 'pause', 'pause'], 'a player that begins by itself plays on');
+
+    near.told.length = 0;
+    always.told.length = 0;
+    open();
+    assert.deepEqual(near.told, ['look']);
+    assert.deepEqual(always.told, ['look', 'play']);
+});
+
+test('a player that stops only after the panel is open again goes on', async () => {
+    const banner = place('banner');
+    const { open, close } = await playing(banner);
+    close();
+    open();
+    banner.told.length = 0;
+    banner.says('pause');
+    assert.deepEqual(banner.told, ['look']);
+    banner.says('pause');
+    assert.deepEqual(banner.told, ['look'], 'a video that stops by itself begins again');
+});
+
+test('the video of a slide waits until its slide shows, and stops when it leaves', async () => {
+    const slide = place('slide');
+    slide.isInert = true;
+    await playing(slide);
+    assert.equal(slide.given.disableVideo(), true, 'the video of a slide that does not show is loaded');
+    slide.slider.listeners.slideChange();
+    assert.deepEqual(slide.told, []);
+
+    slide.isInert = false;
+    slide.slider.listeners.slideChange();
+    assert.equal(slide.given.disableVideo(), false);
+    assert.deepEqual(slide.told, ['look']);
+    slide.isInert = true;
+    slide.slider.listeners.slideChange();
+    assert.deepEqual(slide.told, ['look', 'pause']);
+});
+
+test('a browser that breaks off a video says nothing in its console', async () => {
+    const banner = place('banner');
+    await playing(banner);
+    const film = {
+        play() {
+            assert.equal(this, film);
+            return Promise.reject(new Error('interrupted'));
+        }
+    };
+    banner.given.onVideoInsert.call({ $video: film });
+    await film.play();
+    banner.given.onVideoInsert.call({ $video: { src: 'a player of others' } });
+});
+
+test('the videos go when Alpine takes the content of the panel away', async () => {
+    const banner = place('banner');
+    const { cms } = await playing(banner);
+    cms.destroy();
+    assert.equal(banner.isDestroyed, true);
+    assert.deepEqual(banner.told, ['pause']);
+    assert.deepEqual(browser.observed, []);
+
+    const waiting = place('banner');
+    videosOf(waiting).cms.destroy();
+    wait(1000);
+    await settled();
+    assert.equal(waiting.given, undefined);
+    withCmsBlock().destroy();
+});
+
+test("the menu says where the theme's scripts for videos are, and loads none by itself", () => {
+    const r = components.megaMenuDesktop();
+    r.$root = {
+        dataset: { backgroundScript: PICTURES, videoScript: VIDEOS },
+        querySelectorAll: () => []
+    };
+    r.init();
+    assert.deepEqual([...r.videoScripts], [PICTURES, VIDEOS]);
+    assert.deepEqual(browser.scripts, []);
+    for (const name of ['jarallax.min.js', 'jarallax-video.min.js']) {
+        assert.ok(html.includes(`getViewFileUrl('Magento_PageBuilder::js/${name}')`), name);
+    }
+    assert.match(html, /data-background-script="/);
+    assert.match(html, /data-video-script="/);
 });
 
 test('the element that gets the CMS block sets it up, and the panel lets its sliders rest', () => {
