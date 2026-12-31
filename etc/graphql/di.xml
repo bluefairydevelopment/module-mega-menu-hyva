@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © 2026 Blue Fairy Development. All rights reserved.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        The CMS block of a desktop panel is rendered in a GraphQL request, with the theme of the store view. These two
+        let the products of a widget show there with the theme's own card. Nothing of this runs on a page of the store.
+    -->
+    <type name="BlueFairy\MegaMenu\Model\Panel\CmsBlockRendering">
+        <plugin name="bluefairy_megamenu_hyva_load_the_product_card"
+                type="BlueFairy\MegaMenuHyva\Plugin\Panel\LoadTheProductCard"/>
+    </type>
+    <type name="Hyva\Theme\ViewModel\ProductListItem">
+        <plugin name="bluefairy_megamenu_hyva_show_the_plain_product_card"
+                type="BlueFairy\MegaMenuHyva\Plugin\Panel\ShowThePlainProductCard"/>
+    </type>
+    <!--
+        Hyvä's product slider reads its products with this on every page. Hyvä names it for pages only, and without it
+        the slider's filter by website fails.
+    -->
+    <type name="Hyva\Theme\ViewModel\ProductList">
+        <arguments>
+            <argument name="collectionProcessor"
+                      xsi:type="object">Magento\Catalog\Model\Api\SearchCriteria\ProductCollectionProcessor</argument>
+        </arguments>
+    </type>
+    <!--
+        On its pages Hyvä changes the layout files of all modules before it keeps them. Its theme module before 1.4.4
+        keeps them under the name Magento uses here, so a page could get the unchanged ones. This gives them a name of
+        their own.
+    -->
+    <type name="Magento\Framework\View\Model\Layout\Merge">
+        <arguments>
+            <argument name="cacheSuffix" xsi:type="string">_bluefairy_megamenu_panel</argument>
+        </arguments>
+    </type>
+</config>
