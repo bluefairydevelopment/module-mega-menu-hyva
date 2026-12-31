@@ -2439,8 +2439,8 @@ test('a map without a part of the library stays empty, without an error', async 
 });
 
 /** The menu of a store with a key for Google Maps. */
-function menuWithKey() {
-    const r = components.megaMenuDesktop();
+function menuWithKey(page = components) {
+    const r = page.megaMenuDesktop();
     r.$root = { dataset: { mapLibrary: LIBRARY }, querySelectorAll: () => [] };
     r.init();
     return r;
@@ -2471,6 +2471,37 @@ test('no map has room once Google has refused the key, whoever asked for the lib
     );
     assert.equal(other.mapLibrary, '');
     assert.equal(place.style.display, 'none');
+});
+
+test('the menu hears of a refused key where a script of the page has declared the function', () => {
+    const usual = browser.window;
+    // A page of its own: what is declared cannot be taken away again.
+    const page = loadComponents();
+    try {
+        const told = [];
+        // As the browser has it after "function gm_authFailure() {}" in a script of the page.
+        Object.defineProperty(browser.window, 'gm_authFailure', {
+            configurable: false,
+            enumerable: true,
+            writable: true,
+            value: () => told.push('page')
+        });
+        assert.throws(
+            () => Object.defineProperty(browser.window, 'gm_authFailure', { get: () => null }),
+            { name: 'TypeError' },
+            'control: the property can be defined again'
+        );
+        const place = mapPlace([SHOP]);
+        browser.maps = [place];
+        const r = menuWithKey(page);
+        assert.equal(r.mapLibrary, LIBRARY, 'control: the key is not refused yet');
+        browser.window.gm_authFailure();
+        assert.deepEqual(told, ['page'], 'the function of the page is not called');
+        assert.equal(r.mapLibrary, '');
+        assert.equal(place.style.display, 'none');
+    } finally {
+        browser.window = usual;
+    }
 });
 
 test('a panel that waits for the library makes no map after the key was refused', async () => {
