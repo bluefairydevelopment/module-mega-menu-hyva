@@ -1141,15 +1141,26 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 this.keepFocus(slider, track, new SnapSlider(slider, { autoPager: hasDots, groupPager: true }));
             },
-            // Hyvä's class switches an arrow off at the last slide. The browser would take the focus off it, to no
-            // element at all, and Escape could not bring it back to the menu: the slides get it.
+            // Hyvä's class switches an arrow off at the last slide, and a slide with its links while it is out of view.
+            // The browser takes the focus off them, to no element at all, and Escape could not bring it back to the
+            // menu: the slides get it. The browser may do so before the class tells of the new slide, so the element
+            // is remembered, unless the shopper left it while it still worked.
             // The class also moves the focus to its own dot when a dot of any slider on the page has it, and fails
             // there without dots of its own. So a dot takes the focus from a script only inside this slider, and a
             // slider without dots gets an empty place for them, which is not on the page.
             keepFocus(slider, track, turned) {
+                const isOff = element => element.disabled || element.closest('[inert]') !== null;
+                let focused = null;
+                slider.addEventListener('focusin', event => {
+                    focused = event.target;
+                });
+                slider.addEventListener('focusout', event => {
+                    if (!isOff(event.target)) {
+                        focused = null;
+                    }
+                });
                 slider.addEventListener('slideChange', () => {
-                    const { activeElement } = document;
-                    if (activeElement && activeElement.disabled && slider.contains(activeElement)) {
+                    if (focused && isOff(focused) && [focused, document.body].includes(document.activeElement)) {
                         track.focus({ preventScroll: true });
                     }
                 });
