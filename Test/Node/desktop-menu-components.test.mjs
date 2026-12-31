@@ -2727,6 +2727,59 @@ test('@M2MAP-1252 an item keeps its button when its panel has something, or did 
     }
 });
 
+// What the browser makes of a CMS block once the menu has cleaned it: its text, and its elements. A box is one of Page
+// Builder's or a plain one; what else a selector would not take is not.
+function blockOf(content, { text = '', others = [], css = '' } = {}) {
+    const one = (isBox, dataset = {}, style = '') => ({
+        ...element({}),
+        dataset,
+        getAttribute: () => style,
+        matches: () => isBox
+    });
+    const sheet = { ...element({}), textContent: css, hasAttribute: () => true };
+    const body = element(
+        {},
+        { style: css ? [sheet] : [], '*': [one(true), one(true, { backgroundImages: '{}' }), ...others.map((o) => one(...o))] }
+    );
+    body.textContent = text;
+    browser.parsed = body;
+    browser.given = undefined;
+    return { columns: [], featured: { type: 'cms_block', cms_block_content: content } };
+}
+
+const PLAYER = '<div data-content-type="video"><iframe src="https://www.youtube.com/embed/a"></iframe></div>';
+
+test('@M2MAP-1252 a block with nothing but what the menu takes out makes the item a link', () => {
+    for (const content of [PLAYER, '<svg><path d="M0 0"/></svg>', '<SCRIPT>a()</SCRIPT>']) {
+        const { link, shown, arrives } = leaf(blockOf(content, { text: ' \n' }));
+        arrives();
+        assert.deepEqual(shown, [link], content);
+    }
+});
+
+test('@M2MAP-1252 a block that has something beside it keeps the button', () => {
+    const cases = {
+        'a text': { text: 'Our lamps' },
+        'a picture': { others: [[false]] },
+        'a background picture': { others: [[true, { backgroundImages: '{\\"desktop_image\\":\\"/a.jpg\\"}' }]] },
+        'a background video': { others: [[true, { videoSrc: '/a.mp4' }]] },
+        'a picture in a style': { others: [[true, {}, 'background: url(/a.jpg)']] },
+        "a picture in Page Builder's rule": { css: '#html-body [data-pb-style=A1]{background-image:url(/a.jpg)}' }
+    };
+    for (const [name, rest] of Object.entries(cases)) {
+        const { button, wrapper, shown, arrives } = leaf(blockOf(PLAYER, rest));
+        arrives();
+        assert.deepEqual(shown, [button, wrapper], name);
+    }
+});
+
+test('@M2MAP-1252 a block of which nothing is taken out is as the server says, and not read again', () => {
+    const { button, wrapper, shown, arrives } = leaf(blockOf('<div class="spring-banner"></div>'));
+    arrives();
+    assert.deepEqual(shown, [button, wrapper]);
+    assert.equal(browser.given, undefined, 'the block was read');
+});
+
 test('every name an Alpine attribute uses exists on its component or in scope', () => {
     const r = root();
     const { it } = item(r, 1);
