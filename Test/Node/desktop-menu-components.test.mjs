@@ -1566,6 +1566,7 @@ function jarallax(element, options) {
         return;
     }
     const heard = { play: [], pause: [] };
+    assert.equal(options.disableVideo(), true, 'a video is loaded before the menu can stop it');
     element.given = options;
     element.told = [];
     element.says = (what) => heard[what].forEach((run) => run());
@@ -1574,6 +1575,7 @@ function jarallax(element, options) {
         image: { $container: {} },
         onScroll: () => element.told.push('look'),
         video: {
+            getVideo: (insert) => insert(element.film),
             on: (what, run) => heard[what].push(run),
             play: () => element.told.push('play'),
             pause: () => element.told.push('pause')
@@ -1695,6 +1697,9 @@ test('videos play in banners, in slides and in rows with their parallax on, as o
 test('a video plays only in an open panel, and goes on at the next opening', async () => {
     const [near, always] = [place('banner'), place('banner', { videoPlayOnlyVisible: 'false' })];
     const { open, close } = await playing(near, always);
+    assert.deepEqual(near.told, ['look']);
+    assert.deepEqual(always.told, ['look', 'play']);
+    near.told.length = 0;
     near.jarallax.video.play();
     assert.deepEqual(near.told, ['play']);
     assert.equal(near.given.disableVideo(), false);
@@ -1743,18 +1748,24 @@ test('the video of a slide waits until its slide shows, and stops when it leaves
     assert.deepEqual(slide.told, ['look', 'pause']);
 });
 
-test('a browser that breaks off a video says nothing in its console', async () => {
-    const banner = place('banner');
-    await playing(banner);
-    const film = {
+test('a video is nothing for the keyboard, and one that is broken off says nothing in the console', async () => {
+    const [file, player] = [place('banner'), place('banner')];
+    await playing(file, player);
+    const inserted = [];
+    file.film = Object.assign(part('video'), {
         play() {
-            assert.equal(this, film);
+            assert.equal(this, file.film);
             return Promise.reject(new Error('interrupted'));
         }
-    };
-    banner.given.onVideoInsert.call({ $video: film });
-    await film.play();
-    banner.given.onVideoInsert.call({ $video: { src: 'a player of others' } });
+    });
+    player.film = part('iframe');
+    for (const { film, jarallax: background } of [file, player]) {
+        background.video.getVideo((given) => inserted.push(given));
+        assert.deepEqual(film.written, { tabindex: '-1', 'aria-hidden': 'true' });
+    }
+    assert.deepEqual(inserted, [file.film, player.film]);
+    await file.film.play();
+    assert.equal(player.film.play, undefined);
 });
 
 test('the videos go when Alpine takes the content of the panel away', async () => {
@@ -1762,7 +1773,7 @@ test('the videos go when Alpine takes the content of the panel away', async () =
     const { cms } = await playing(banner);
     cms.destroy();
     assert.equal(banner.isDestroyed, true);
-    assert.deepEqual(banner.told, ['pause']);
+    assert.deepEqual(banner.told, ['look', 'pause']);
     assert.deepEqual(browser.observed, []);
 
     const waiting = place('banner');
