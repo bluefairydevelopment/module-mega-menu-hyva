@@ -1916,8 +1916,24 @@ test('the video of a slide begins when its slide is first seen, and stops when i
     open();
     assert.equal(slide.given, undefined, 'a player is asked for a slide that nobody has turned to');
 
+    // A jump to another slide scrolls past this one.
     slide.isInert = false;
     changed();
+    wait(249);
+    assert.equal(slide.given, undefined, 'a slide that only passes asks for its video');
+    slide.isInert = true;
+    changed();
+    wait(1000);
+    assert.equal(slide.given, undefined, 'a slide that has passed asks for its video');
+
+    slide.isInert = false;
+    changed();
+    close();
+    wait(1000);
+    assert.equal(slide.given, undefined, 'a video starts in a closed panel');
+    open();
+    changed();
+    wait(250);
     assert.equal(slide.given.disableVideo(), false);
     assert.deepEqual(slide.told, ['look']);
     const { given } = slide;
@@ -1930,6 +1946,17 @@ test('the video of a slide begins when its slide is first seen, and stops when i
     assert.equal(slide.given, given, 'the video is made twice');
     cms.destroy();
     assert.deepEqual(browser.changes, []);
+});
+
+test('the video of a slide does not begin when its content has gone meanwhile', async () => {
+    const slide = place('slide');
+    slide.isInert = true;
+    const { cms } = await playing(slide);
+    slide.isInert = false;
+    browser.changes[0][2]();
+    cms.destroy();
+    wait(1000);
+    assert.equal(slide.given, undefined);
 });
 
 test('a video is nothing for the keyboard, and one that is broken off says nothing in the console', async () => {
