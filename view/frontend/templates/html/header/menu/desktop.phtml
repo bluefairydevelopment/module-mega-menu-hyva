@@ -1116,8 +1116,25 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 });
                 block.querySelectorAll('[data-content-type=banner], [data-content-type=slide]')
                     .forEach(place => this.setUpHover(place));
+                block.querySelectorAll('[data-background-images]').forEach(place => this.showPicture(place));
                 this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+            },
+            // The background picture of an element. Page Builder keeps the address in an attribute, as JSON with a
+            // backslash before each quote, and gives it to a page in a style that a panel does not get. The one for the
+            // phone is for windows that are too narrow for this menu. The address goes into the value of one property,
+            // between quotes, so it can add nothing else.
+            showPicture(place) {
+                let pictures = null;
+                try {
+                    pictures = JSON.parse(place.dataset.backgroundImages.replace(/\\(.)/g, '$1'));
+                } catch (error) {
+                    // Not as Page Builder writes it: the element stays without a picture.
+                }
+                const address = this.safeUrl(pictures ? pictures.desktop_image : '');
+                if (address !== '#') {
+                    place.style.backgroundImage = 'url("' + address.replace(/"/g, '%22') + '")';
+                }
             },
             // "Show Button" and "Show Overlay" on "On Hover": Page Builder stores them hidden. They show while the
             // pointer or the keyboard focus is in the banner or slide, and always where no pointer can rest on it. The
