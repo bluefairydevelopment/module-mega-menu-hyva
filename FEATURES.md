@@ -147,14 +147,26 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 
 **CMS block behaviour:**
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
-- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve), drops PageBuilder `<style>` blocks and
-  decodes PageBuilder HTML wrappers.
+- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve) and drops the `<style>` elements stored in it
+  and in a CMS block placed inside this one. PageBuilder's HTML Code elements work too.
+- The products of a widget, such as *Catalog Products List*, Page Builder's *Products* or Hyvä's product slider, show with the
+  theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, and link to their pages. Before the
+  panel is sent, the server takes out of each card what needs a script or a drawing: buttons such as **Add to Cart**,
+  wish list and compare, the **Configure** link, swatches, fields and the rating. Picture, name, price, stock
+  status and other text stay. On the store's pages the cards are as before.
+- What a card hides until its script runs (`x-cloak`) is left out, and so is a picture whose address a script sets. What a
+  script could hide later (`x-show` alone) stays.
+- Where Magento's minimum advertised price is shown on a click only, the card has no price, as a featured product has
+  none.
+- The products stand in rows, as many in each as the panel has room for. That holds for Page Builder's carousel and for
+  Hyvä's product slider too: all their products show at once, without arrows, dots or autoplay.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
-    starts with `javascript:`, `data:` or `vbscript:`.
+    starts with `javascript:`, `data:` or `vbscript:`;
+  - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
 

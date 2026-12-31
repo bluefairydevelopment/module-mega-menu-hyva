@@ -10,7 +10,9 @@
         <sequence>
             <module name="BlueFairy_MegaMenu"/>
             <module name="Hyva_Theme"/>
+            <module name="Magento_Catalog"/>
             <module name="Magento_Customer"/>
+            <module name="Magento_Eav"/>
         </sequence>
     </module>
 </config>

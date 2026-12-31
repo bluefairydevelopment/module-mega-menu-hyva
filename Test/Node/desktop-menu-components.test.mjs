@@ -22,6 +22,8 @@ const browser = {
     // What the browser keeps for the tab; undefined where it keeps nothing.
     storage: undefined,
     storageAsked: 0,
+    // The body that the browser makes of a CMS block's HTML.
+    parsed: null,
     // Whether the shopper is in this window.
     hasFocus: true,
     // What holds the keyboard focus.
@@ -91,6 +93,11 @@ function loadComponents() {
         fetch: (...args) => browser.fetch(...args),
         Date: { now: () => Date.now() + browser.later },
         AbortController,
+        DOMParser: class {
+            parseFromString() {
+                return { body: browser.parsed };
+            }
+        },
         URL,
         setTimeout: (run, ms) => {
             lastTimer += 1;
@@ -1047,6 +1054,110 @@ function panelFor(data) {
 test("the panel component takes its item's cached panel", () => {
     const data = { columns: [{ items: [] }], featured: null };
     assert.equal(panelFor(data).panel, data);
+});
+
+// An element with what showSliderInRows() asks of one. Its children are given with the selectors that find them.
+function element(attributes, found = {}) {
+    const values = new Map(Object.entries(attributes));
+    return {
+        isRemoved: false,
+        get attributes() {
+            return [...values].map(([name, value]) => ({ name, value }));
+        },
+        setAttribute: (name, value) => values.set(name, value),
+        removeAttribute: (name) => values.delete(name),
+        remove() {
+            this.isRemoved = true;
+        },
+        querySelectorAll: (selector) => found[selector] ?? [],
+        querySelector: (selector) => found[selector]?.[0] ?? null,
+        written: () => Object.fromEntries(values)
+    };
+}
+
+test('a product slider stands in rows, with ids of its panel', () => {
+    const next = element({ 'data-next': '' });
+    const skip = element({ href: '#lamps-slider-end', class: 'sr-only' });
+    const track = element({ 'data-track': '', tabindex: '0', 'aria-live': 'polite' });
+    const card = element({ id: 'lamps-7', role: 'tabpanel' });
+    const link = element({ href: 'https://shop.example/lamp.html#more', title: ':a @b' });
+    const end = element({ id: 'lamps-slider-end' });
+    // What names something outside the slider: that keeps its id, so its name stays too.
+    const guide = element({ href: '#size-guide' });
+    const named = element({ 'aria-labelledby': 'lamps  title', '@click': 'go', ':class': 'c' });
+    const slider = element(
+        { id: 'lamps', 'data-slider-type': 'generic', 'x-data': '', 'x-snap-slider.group-pager': '' },
+        {
+            '[data-prev], [data-next], [data-pager], [data-init-pager]': [next],
+            '*': [skip, track, card, link, guide, named, end],
+            '[data-track], [data-track] > [role="tabpanel"]': [track, card]
+        }
+    );
+
+    root().showSliderInRows(slider, 42);
+
+    assert.equal(next.isRemoved, true);
+    assert.deepEqual(
+        slider.written(),
+        { id: 'lamps-panel-42', 'data-slider-type': 'generic', 'data-product-rows': '' }
+    );
+    assert.deepEqual(skip.written(), { href: '#lamps-slider-end-panel-42', class: 'sr-only' });
+    assert.deepEqual(track.written(), { 'data-track': '' });
+    assert.deepEqual(card.written(), { id: 'lamps-7-panel-42' });
+    assert.deepEqual(link.written(), { href: 'https://shop.example/lamp.html#more', title: ':a @b' });
+    assert.deepEqual(named.written(), { 'aria-labelledby': 'lamps-panel-42 title' });
+    assert.deepEqual(guide.written(), { href: '#size-guide' });
+    assert.deepEqual(end.written(), { id: 'lamps-slider-end-panel-42' });
+});
+
+test('only a slider with products stands in rows; one with banners stays as it is', () => {
+    const next = element({ 'data-next': '' });
+    const track = element({ 'data-track': '', tabindex: '0' });
+    const inside = {
+        '[data-prev], [data-next], [data-pager], [data-init-pager]': [next],
+        '*': [next, track],
+        '[data-track], [data-track] > [role="tabpanel"]': [track]
+    };
+    const attributes = { id: 'lamps', 'data-slider-type': 'generic', 'x-data': '' };
+    const cleaned = (slider) => {
+        const body = element({}, { '*': [slider, next, track], '[data-slider-type]': [slider] });
+        body.innerHTML = 'cleaned';
+        browser.parsed = body;
+        assert.equal(root().sanitizeCmsHtml('<section></section>', 9), 'cleaned');
+        return slider.written();
+    };
+
+    assert.deepEqual(cleaned(element(attributes, inside)), attributes, 'a slider without a product has changed');
+    assert.equal(next.isRemoved, false);
+    assert.deepEqual(track.written(), { 'data-track': '', tabindex: '0' });
+
+    const products = element(attributes, { ...inside, '.product-item': [element({ class: 'product-item' })] });
+    assert.deepEqual(cleaned(products), {
+        id: 'lamps-panel-9',
+        'data-slider-type': 'generic',
+        'data-product-rows': ''
+    });
+    assert.equal(next.isRemoved, true);
+    assert.deepEqual(track.written(), { 'data-track': '' });
+});
+
+test('the classes for rows are for a slider with products only', () => {
+    const classes = html.match(/\S*\[data-track\]\]:\S+/g) ?? [];
+    assert.equal(classes.length, 6, 'control: the classes were not found');
+    for (const name of classes) {
+        assert.ok(name.startsWith('[&_[data-product-rows]_[data-track]]:'), name);
+    }
+});
+
+test('a CMS block is cleaned for its own panel', () => {
+    const cms = panelFor({ columns: [], featured: { type: 'cms_block', cms_block_content: '<p>Hi</p>' } });
+    const asked = [];
+    cms.sanitizeCmsHtml = (...given) => {
+        asked.push(given);
+        return 'clean';
+    };
+    assert.equal(cms.cmsBlockHtml(), 'clean');
+    assert.deepEqual(asked, [['<p>Hi</p>', 9]]);
 });
 
 test('featured kinds and the grid', () => {

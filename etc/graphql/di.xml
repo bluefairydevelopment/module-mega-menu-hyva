@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © 2026 Blue Fairy Development. All rights reserved.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        The CMS block of a desktop panel is rendered in a GraphQL request, with the theme of the store view. These two
+        let the products of a widget show there with the theme's own card. Nothing of this runs on a page of the store.
+    -->
+    <type name="BlueFairy\MegaMenu\Model\Panel\CmsBlockRendering">
+        <plugin name="bluefairy_megamenu_hyva_load_the_product_card"
+                type="BlueFairy\MegaMenuHyva\Plugin\Panel\LoadTheProductCard"/>
+    </type>
+    <type name="Hyva\Theme\ViewModel\ProductListItem">
+        <!-- The lowest number is the outermost: what another extension adds to a card is cleaned too. -->
+        <plugin name="bluefairy_megamenu_hyva_show_the_plain_product_card" sortOrder="-1000"
+                type="BlueFairy\MegaMenuHyva\Plugin\Panel\ShowThePlainProductCard"/>
+    </type>
+    <!--
+        Hyvä's product slider reads its products by website. On a page Hyvä gives it Magento's processor for products.
+        In a GraphQL request Magento gives that one other filters, without the one for the website, and the slider
+        fails. So these two have the filters that Magento's catalog module gives a page, under names of their own. A filter
+        that another module adds for its pages is not among them.
+    -->
+    <virtualType name="BlueFairy\MegaMenuHyva\Model\Panel\ProductFilterProcessor"
+                 type="Magento\Eav\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor">
+        <arguments>
+            <argument name="customFilters" xsi:type="array">
+                <item name="category_id"
+                      xsi:type="object">Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor\ProductCategoryFilter</item>
+                <item name="store"
+                      xsi:type="object">Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor\ProductStoreFilter</item>
+                <item name="store_id"
+                      xsi:type="object">Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor\ProductStoreFilter</item>
+                <item name="website_id"
+                      xsi:type="object">Magento\Catalog\Model\Api\SearchCriteria\CollectionProcessor\FilterProcessor\ProductWebsiteFilter</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="BlueFairy\MegaMenuHyva\Model\Panel\ProductCollectionProcessor"
+                 type="Magento\Framework\Api\SearchCriteria\CollectionProcessor">
+        <arguments>
+            <argument name="processors" xsi:type="array">
+                <item name="filters"
+                      xsi:type="object">BlueFairy\MegaMenuHyva\Model\Panel\ProductFilterProcessor</item>
+                <item name="sorting"
+                      xsi:type="object">Magento\Framework\Api\SearchCriteria\CollectionProcessor\SortingProcessor</item>
+                <item name="pagination"
+                      xsi:type="object">Magento\Framework\Api\SearchCriteria\CollectionProcessor\PaginationProcessor</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="Hyva\Theme\ViewModel\ProductList">
+        <arguments>
+            <argument name="collectionProcessor"
+                      xsi:type="object">BlueFairy\MegaMenuHyva\Model\Panel\ProductCollectionProcessor</argument>
+        </arguments>
+    </type>
+    <!--
+        On its pages Hyvä changes the layout files of all modules before it keeps them. Its theme module before 1.4.4
+        keeps them under the name Magento uses here, so a page could get the unchanged ones. This gives them a name of
+        their own, in every GraphQL request that reads a layout, also in a store view with another theme. It can go once
+        this module needs version 1.4.4 of Hyvä's theme module or later.
+    -->
+    <type name="Magento\Framework\View\Model\Layout\Merge">
+        <arguments>
+            <argument name="cacheSuffix" xsi:type="string">_bluefairy_megamenu_panel</argument>
+        </arguments>
+    </type>
+</config>
