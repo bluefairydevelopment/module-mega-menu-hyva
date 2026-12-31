@@ -543,11 +543,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const FILM_PARTS = 'video, audio, video source, audio source, track';
     const HELD_ATTRIBUTES = ['autoplay', 'poster', 'src'];
     const HELD = 'data-megamenu-';
-    // What sanitizeCmsHtml() takes out of a CMS block although a shopper could have seen it, and the mark that
-    // showsNothing() gives, in its own copy of the block, to each element round such a thing.
-    const TAKEN_OUT = 'script, iframe, frame, object, embed, svg, math';
+    // Players, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
+    // have; and the mark that showsNothing() gives, in its own copy of the block, to each element round one.
+    const PLAYERS_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
     const EMPTIED = 'data-megamenu-emptied';
-    // A block in which the server can have counted something that a panel does not show: one of those, or a map.
+    // A block in which the server can have counted something that a panel does not show.
     const MAY_BE_UNSEEN = /<(?:script|iframe|frame|object|embed|svg|math)\b|\bdata-content-type=["']?map\b/i;
     // Elements that show nothing by themselves. The server's rule is BlueFairy\MegaMenu\Model\Panel\VisibleContent.
     const BOX = ':is(a, article, aside, b, br, center, dd, div, dl, dt, em, figcaption, figure, footer, h1, h2, h3, '
@@ -839,7 +839,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 const read = (text) => new DOMParser().parseFromString('<body>' + text, 'text/html').body;
                 const stored = read(html);
-                stored.querySelectorAll(TAKEN_OUT).forEach(el => {
+                stored.querySelectorAll(PLAYERS_AND_MAPS).forEach(el => {
                     for (let box = el.parentElement; box; box = box.parentElement) {
                         box.setAttribute(EMPTIED, '');
                     }
@@ -854,7 +854,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     && Array.from(left.querySelectorAll('*')).every(el => this.isEmptyBox(el));
             },
             // Whether an element without a text shows nothing by itself. One with a class or an id of the merchant can
-            // be filled by a style of the theme, unless it held what was taken out of it.
+            // be filled by a style of the theme, unless it was there for a player or a map.
             isEmptyBox(el) {
                 const { contentType, videoSrc, backgroundImages } = el.dataset;
                 if (!el.matches(BOX) || videoSrc || /[^{}[\]\s]/.test(backgroundImages || '')
