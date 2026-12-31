@@ -1081,12 +1081,15 @@ test('a product slider stands in rows, with ids of its panel', () => {
     const track = element({ 'data-track': '', tabindex: '0', 'aria-live': 'polite' });
     const card = element({ id: 'lamps-7', role: 'tabpanel' });
     const link = element({ href: 'https://shop.example/lamp.html#more', title: ':a @b' });
+    const end = element({ id: 'lamps-slider-end' });
+    // What names something outside the slider: that keeps its id, so its name stays too.
+    const guide = element({ href: '#size-guide' });
     const named = element({ 'aria-labelledby': 'lamps  title', '@click': 'go', ':class': 'c' });
     const slider = element(
         { id: 'lamps', 'data-slider-type': 'generic', 'x-data': '', 'x-snap-slider.group-pager': '' },
         {
             '[data-prev], [data-next], [data-pager], [data-init-pager]': [next],
-            '*': [skip, track, card, link, named],
+            '*': [skip, track, card, link, guide, named, end],
             '[data-track], [data-track] > [role="tabpanel"]': [track, card]
         }
     );
@@ -1102,7 +1105,9 @@ test('a product slider stands in rows, with ids of its panel', () => {
     assert.deepEqual(track.written(), { 'data-track': '' });
     assert.deepEqual(card.written(), { id: 'lamps-7-panel-42' });
     assert.deepEqual(link.written(), { href: 'https://shop.example/lamp.html#more', title: ':a @b' });
-    assert.deepEqual(named.written(), { 'aria-labelledby': 'lamps-panel-42 title-panel-42' });
+    assert.deepEqual(named.written(), { 'aria-labelledby': 'lamps-panel-42 title' });
+    assert.deepEqual(guide.written(), { href: '#size-guide' });
+    assert.deepEqual(end.written(), { id: 'lamps-slider-end-panel-42' });
 });
 
 test('only a slider with products stands in rows; one with banners stays as it is', () => {
