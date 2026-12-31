@@ -195,6 +195,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         // button: two tab stops, two targets). Its category page is the panel's first
                         // link, "See all <Category>", as on the mobile menu.
                         $isToggle = $hasPanel || !empty($childData);
+                        // Whether its panel shows anything can depend on a widget, whose products are known only once
+                        // the panel has been asked for. If it is empty then, the item becomes the link it would have
+                        // been without a panel.
+                        $canBecomeLink = $hasPanel && $childLinks === [];
                         $labelHtml = '';
                         if ($labelText !== '') {
                             $resolvedLabelColor = $labelColor !== '' ? $labelColor : '#2563eb';
@@ -222,6 +226,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                     type="button"
                                     class="level-0 group flex items-center gap-1 py-2 px-1 rounded aria-[current=page]:font-medium"
                                     @click="toggle"
+                                    <?php if ($canBecomeLink): ?>
+                                    x-effect="becomeLink"
+                                    <?php endif; ?>
                                     :aria-expanded="open"
                                     aria-expanded="false"
                                     aria-controls="<?= $escaper->escapeHtmlAttr($controlsId) ?>"
@@ -235,6 +242,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                         ['aria-hidden' => 'true']
                                     ) ?>
                                 </button>
+                                <?php if ($canBecomeLink): ?>
+                                    <template data-megamenu-plain-link>
+                                        <a
+                                            href="<?= $escaper->escapeUrl($menuItem['url']) ?>"
+                                            class="level-0 block py-2 px-1 rounded aria-[current=page]:font-medium"
+                                        >
+                                            <?= $escaper->escapeHtml($menuItem['name']) ?>
+                                        </a>
+                                        <?= /* @noEscape */ $labelHtml ?>
+                                    </template>
+                                <?php endif; ?>
                             <?php else: ?>
                                 <a
                                     href="<?= $escaper->escapeUrl($menuItem['url']) ?>"
@@ -1006,6 +1024,29 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             panelFailed() {
                 return this.panelItemId > 0 && this.hasPanelError(this.panelItemId);
+            },
+            // x-effect of the button of an item without subcategories: when its panel arrives with nothing in it, a
+            // link to the category takes the button's place, with the keyboard focus if that was in the item. A panel
+            // that did not arrive is another matter: the button stays, and the menu asks again.
+            becomeLink() {
+                const panel = this.panelLoaded() ? this.panelCache[this.panelItemId] : null;
+                if (!panel || panel.featured || panel.columns.some(column => column.items.length > 0)) {
+                    return;
+                }
+                const button = this.$el;
+                const parts = this.$root.querySelector('[data-megamenu-plain-link]').content.cloneNode(true);
+                const link = parts.querySelector('a');
+                if (this.isCurrentUrl(link.getAttribute('href'))) {
+                    link.setAttribute('aria-current', 'page');
+                }
+                const hadFocus = this.$root.contains(document.activeElement);
+                this.close();
+                this.panelItemId = 0;
+                this.$root.querySelector('[data-megamenu-panel]').remove();
+                button.replaceWith(parts);
+                if (hadFocus) {
+                    link.focus();
+                }
             },
             // For a plain link that stands in for the panel: it was not on the page when markCurrent() ran.
             linkCurrent() {
