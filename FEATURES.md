@@ -177,11 +177,11 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   the video plays, but for the first 0.4 seconds. This needs the theme's own scripts for backgrounds. For a
   row *Enable Parallax* has to be on, as on a CMS page on Hyvä. Nothing of it is loaded before the panel has been open for
   0.4 seconds, so a pointer that passes over the bar loads nothing; the phone menu, which shows no CMS block, never does.
-  The picture and the video of a slide are asked for when the shopper first sees the slide, and the video stops when the
-  slide leaves.
+  The picture and the video of a slide are asked for when the slide has been in view for a quarter of a second, and the
+  video stops when the slide leaves.
 - The browser asks YouTube or Vimeo for something only for such a video, and not before that moment: for the player's
   script and the player, and for a preview picture if the video has no fallback picture of its own. A slide that nobody
-  turns to asks for nothing. The README names the addresses.
+  turns to, or that only passes, asks for nothing. The README names the addresses.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
