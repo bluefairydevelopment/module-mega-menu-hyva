@@ -1798,7 +1798,7 @@ test('a script that is on its way is not loaded twice, and one that failed is as
     assert.equal(browser.scripts.length, 1, 'the script is not asked for again');
 });
 
-test("a script of the theme that is on its way is waited for, but not for ever", async () => {
+test('a script of the theme that is on its way is waited for, but not for ever', async () => {
     const [ofTheTheme, failed] = [new Script(), new Script()];
     ofTheTheme.src = PICTURES;
     failed.src = VIDEOS;
