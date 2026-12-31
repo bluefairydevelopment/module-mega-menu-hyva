@@ -132,15 +132,34 @@ class LoadTheProductCard implements ResetAfterRequestInterface
      */
     private function warn(array $context): void
     {
-        $key = 'bluefairy_megamenu_hyva_no_card_' . sha1(implode(' ', $context));
-        if ($this->cache->load($key)) {
+        if ($this->isLogged('bluefairy_megamenu_hyva_no_card_' . sha1(implode(' ', $context)))) {
             return;
         }
-        $this->cache->save('1', $key, [], self::LOG_AGAIN_AFTER);
         $this->logger->warning(
             'BlueFairy MegaMenuHyva: could not load the product card of the Hyvä theme; a panel whose CMS block has a '
             . 'product widget is shown without the products.',
             $context
         );
+    }
+
+    /**
+     * Whether this was logged in the last hour; if not, it counts as logged from now on. A cache that fails costs
+     * neither the panel nor the warning.
+     *
+     * @param string $key
+     * @return bool
+     */
+    private function isLogged(string $key): bool
+    {
+        try {
+            if ($this->cache->load($key)) {
+                return true;
+            }
+            $this->cache->save('1', $key, [], self::LOG_AGAIN_AFTER);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return false;
     }
 }

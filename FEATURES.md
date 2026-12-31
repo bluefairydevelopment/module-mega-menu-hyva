@@ -148,7 +148,7 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 **CMS block behaviour:**
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
 - The server renders it through Magento's CMS filter (widgets, variables and other directives resolve), drops the `<style>` elements stored in it
-  and decodes the code in PageBuilder's HTML Code elements.
+  and decodes the code in PageBuilder's HTML Code elements. It does the same with a CMS block placed inside this one.
 - The products of a widget, such as *Catalog Products List*, Page Builder's *Products* or Hyvä's product slider, show with the
   theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, and link to their pages. Before the
   panel is sent, the server takes out of each card what needs a script or a drawing: buttons such as **Add to Cart**,

@@ -12,6 +12,7 @@ use BlueFairy\MegaMenu\Model\Panel\CmsBlockRendering;
 use BlueFairy\MegaMenuHyva\Model\Panel\PlainProductCard;
 use Hyva\Theme\ViewModel\ProductListItem;
 use Magento\Catalog\Model\Product;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\View\Element\AbstractBlock;
 use Psr\Log\LoggerInterface;
 
@@ -26,15 +27,20 @@ class ShowThePlainProductCard
      */
     private const NOT_IN_A_PANEL = ['hide_details', 'hideDetails', 'hide_rating_summary'];
 
+    /** Seconds for which the same product is not logged again: everybody can ask for a panel. */
+    private const LOG_AGAIN_AFTER = 3600;
+
     /**
      * @param CmsBlockRendering $rendering
      * @param PlainProductCard $plainCard
      * @param LoggerInterface $logger
+     * @param CacheInterface $cache knows what was logged in the last hour
      */
     public function __construct(
         private readonly CmsBlockRendering $rendering,
         private readonly PlainProductCard $plainCard,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly CacheInterface $cache
     ) {
     }
 
@@ -78,7 +84,7 @@ class ShowThePlainProductCard
         }
 
         $card = $this->plainCard->of($this->withoutWhatIsNotShown($parentBlock, $render));
-        if ($card === null) {
+        if ($card === null && !$this->isLogged('bluefairy_megamenu_hyva_unread_card_' . $product->getId())) {
             $this->logger->warning(
                 'BlueFairy MegaMenuHyva: could not read the product card of the Hyvä theme; the product is left out of '
                 . 'the panel.',
@@ -111,5 +117,26 @@ class ShowThePlainProductCard
                 }
             }
         }
+    }
+
+    /**
+     * Whether this was logged in the last hour; if not, it counts as logged from now on. A cache that fails costs
+     * neither the panel nor the warning.
+     *
+     * @param string $key
+     * @return bool
+     */
+    private function isLogged(string $key): bool
+    {
+        try {
+            if ($this->cache->load($key)) {
+                return true;
+            }
+            $this->cache->save('1', $key, [], self::LOG_AGAIN_AFTER);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return false;
     }
 }

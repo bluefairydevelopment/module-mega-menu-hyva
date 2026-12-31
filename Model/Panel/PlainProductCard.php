@@ -34,9 +34,13 @@ class PlainProductCard
 
     /**
      * What stands beside the button that shows a price below the minimum advertised one. Without the button the higher
-     * price would stand there alone, struck through. Another button of this kind only explains such a price.
+     * price would stand there alone, struck through. Another button of this kind only explains such a price: it says so
+     * in data-msrp-data. Hyvä's themes before 1.4.11 and 1.5.3, and a child theme with an old copy of the template, do
+     * not have that attribute, so there any button beside the price counts but one of the cart or a list. Their classes
+     * are assumed to be the same.
      */
-    private const PRICE_BEHIND_A_BUTTON = '//*[@data-msrp-data and not(contains(@data-msrp-data, \'"type":"help"\'))]'
+    private const PRICE_BEHIND_A_BUTTON = '//*[(@data-msrp-data or self::button) and not(@data-addto)'
+        . ' and not(contains(@data-msrp-data, \'"type":"help"\'))]'
         . '/../*[contains(concat(" ", normalize-space(@class), " "), " map-old-price ")'
         . ' or contains(concat(" ", normalize-space(@class), " "), " map-fallback-price ")]';
 
@@ -192,11 +196,13 @@ class PlainProductCard
             foreach ($place === 0 ? iterator_to_array($part->childNodes) : [$part] as $node) {
                 if (!$this->prune($node)) {
                     $html .= $this->markupOf($node);
+                } elseif ($node->textContent !== '') {
+                    $html .= ' ';
                 }
             }
         }
 
-        return $html;
+        return trim($html);
     }
 
     /**
@@ -240,7 +246,8 @@ class PlainProductCard
     }
 
     /**
-     * Take the empty elements out of this one, and say whether it is empty then.
+     * Take the empty elements out of this one, and say whether it is empty then. A space stays where one was, because
+     * it can stand between two words.
      *
      * @param \DOMNode $node
      * @return bool
@@ -254,6 +261,9 @@ class PlainProductCard
             && !str_contains($node->getAttribute('style'), 'url(');
         foreach (iterator_to_array($node->childNodes) as $child) {
             if ($this->prune($child)) {
+                if ($child->textContent !== '') {
+                    $node->insertBefore(new \DOMText(' '), $child);
+                }
                 $node->removeChild($child);
             } elseif ($child instanceof \DOMElement || preg_match('/[^\s\x{A0}]/u', (string) $child->nodeValue) === 1) {
                 $isEmpty = false;

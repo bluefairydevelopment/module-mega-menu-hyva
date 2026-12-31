@@ -14,6 +14,7 @@ use BlueFairy\MegaMenuHyva\Model\Panel\PlainProductCard;
 use BlueFairy\MegaMenuHyva\Plugin\Panel\ShowThePlainProductCard;
 use Hyva\Theme\ViewModel\ProductListItem;
 use Magento\Catalog\Model\Product;
+use Magento\Framework\App\CacheInterface;
 use Magento\Framework\View\Element\AbstractBlock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,6 +39,11 @@ class ShowThePlainProductCardTest extends TestCase
     /** @var array<int, array<string, mixed>> */
     private array $logged = [];
 
+    /** @var array<string, int|null> what is in the cache => for how many seconds */
+    private array $cached = [];
+
+    private bool $isCacheBroken = false;
+
     protected function setUp(): void
     {
         $this->rendering = new CmsBlockRendering();
@@ -51,7 +57,7 @@ class ShowThePlainProductCardTest extends TestCase
     }
 
     /** What the plugin makes of the card that the callable renders. */
-    private function show(callable $proceed): string
+    private function show(callable $proceed, int $productId = 7): string
     {
         $logger = $this->createStub(LoggerInterface::class);
         $logger->method('warning')->willReturnCallback(
@@ -60,12 +66,28 @@ class ShowThePlainProductCardTest extends TestCase
             }
         );
         $product = $this->createStub(Product::class);
-        $product->method('getId')->willReturn(7);
+        $product->method('getId')->willReturn($productId);
+        $cache = $this->createStub(CacheInterface::class);
+        $cache->method('load')->willReturnCallback(function (string $key): string|false {
+            if ($this->isCacheBroken) {
+                throw new \RuntimeException('no cache');
+            }
+
+            return array_key_exists($key, $this->cached) ? '1' : false;
+        });
+        $cache->method('save')->willReturnCallback(
+            function (string $data, string $key, array $tags = [], ?int $seconds = null): bool {
+                $this->cached[$key] = $seconds;
+
+                return true;
+            }
+        );
 
         return (new ShowThePlainProductCard(
             $this->rendering,
             new PlainProductCard(new MarkupWithoutScripts()),
-            $logger
+            $logger,
+            $cache
         ))->aroundGetItemHtmlWithRenderer(
             $this->createStub(ProductListItem::class),
             $proceed,
@@ -163,6 +185,34 @@ class ShowThePlainProductCardTest extends TestCase
 
     public function testACardThatCannotBeReadIsLeftOutAndLogged(): void
     {
+        $html = $this->rendering->during(fn (): string => $this->show(static fn (): string => "<b>caf\xE9</b>"));
+
+        self::assertSame('', $html);
+        self::assertSame([['product_id' => 7]], $this->logged);
+    }
+
+    /** Everybody can ask for a panel, so the log must not grow with each request. */
+    public function testTheSameProductIsLoggedOnceAnHour(): void
+    {
+        $show = fn (int $productId): string => $this->rendering->during(
+            fn (): string => $this->show(static fn (): string => "<b>caf\xE9</b>", $productId)
+        );
+        $show(7);
+        $show(7);
+        self::assertSame([['product_id' => 7]], $this->logged);
+        self::assertSame([3600], array_values($this->cached));
+
+        $show(8);
+        self::assertSame([['product_id' => 7], ['product_id' => 8]], $this->logged, 'another product');
+
+        $this->cached = [];
+        $show(7);
+        self::assertCount(3, $this->logged, 'after the hour');
+    }
+
+    public function testABrokenCacheCostsNeitherTheBlockNorTheWarning(): void
+    {
+        $this->isCacheBroken = true;
         $html = $this->rendering->during(fn (): string => $this->show(static fn (): string => "<b>caf\xE9</b>"));
 
         self::assertSame('', $html);

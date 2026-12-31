@@ -170,6 +170,27 @@ class PlainProductCardTest extends TestCase
                 . '<p>A</p>',
                 '<p>A</p>',
             ],
+            // As a theme before Hyvä 1.4.11 or 1.5.3, or a child theme with an old copy, may print it. Assumed: the same
+            // classes as today, and a button without data-msrp-data.
+            'a price behind a button of an older theme' => [
+                '<div class="price-box"><span class="map-old-price old-price">$15.00</span>'
+                . '<span class="map-fallback-price hidden">$15.00</span>'
+                . '<button type="button" x-data="initMsrp()" @click="open">Click for price</button></div><p>A</p>',
+                '<p>A</p>',
+            ],
+            'a price with a button that explains it' => [
+                '<p><span class="map-old-price">$15.00</span><b>See price in cart.</b>'
+                . '<button data-msrp-data="{&quot;type&quot;:&quot;help&quot;}">What is this?</button></p>',
+                '<p><span class="map-old-price">$15.00</span><b>See price in cart.</b></p>',
+            ],
+            'a price beside a button of the cart' => [
+                '<p><span class="map-old-price">$15.00</span><button data-addto="cart">Add to Cart</button></p>',
+                '<p><span class="map-old-price">$15.00</span></p>',
+            ],
+            'an element with nothing but a space' => ['<p>Lamp<span> </span>XL</p>', '<p>Lamp XL</p>'],
+            'an element with a space that does not break' => ['<p>Lamp<b><i>&nbsp;</i></b>XL</p>', '<p>Lamp XL</p>'],
+            'an element with nothing, not even a space' => ['<p>Lamp<span></span>XL</p>', '<p>LampXL</p>'],
+            'a space between two parts' => ['Lamp<span> </span>XL', 'Lamp XL'],
             'a price with a text in the place of the button' => [
                 '<p><span class="map-old-price">$15.00</span><b>See price before order confirmation.</b></p>',
                 '<p><span class="map-old-price">$15.00</span><b>See price before order confirmation.</b></p>',
