@@ -1353,7 +1353,10 @@ test('a slider gets its track, a link to pass it over, and the arrows and dots o
 
 test('a slider without arrows or dots gets none, and one with an id keeps it', () => {
     const { slider, end } = sliderWith({ showArrows: 'false', showDots: 'true' }, 'autumn');
-    assert.equal(slider.children.some(({ name }) => name === 'arrows'), false);
+    assert.equal(
+        slider.children.some(({ name }) => name === 'arrows'),
+        false
+    );
     assert.equal(slider.id, 'autumn');
     assert.equal(end.id, 'autumn-end');
     assert.equal(browser.sliders[0][1].autoPager, true);

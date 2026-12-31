@@ -1107,6 +1107,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // A slider of banners works with Hyvä's own class for sliders and has the arrows of the theme. The id is
             // for one that has none: the same block can be on the page itself, too.
             setUpSlider(slider, id) {
+                /* global SnapSlider */
                 if (typeof SnapSlider === 'undefined') {
                     // The slides stay as the theme's styles show them.
                     return;
