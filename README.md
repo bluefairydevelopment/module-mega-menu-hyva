@@ -172,7 +172,7 @@ On hover over a category with mega menu enabled:
    (pointing down when closed, turned up when open) - that opens the panel with Enter, Space or a click, and fetches its content
    if hovering has not. The panel's first link is **See all <Category>**, to the category page, as on mobile.
    Items without a panel (CMS pages, custom links, childless categories) stay plain links. A category without subcategories
-   whose panel arrives with nothing in it, such as a product list without products or only a player of YouTube,
+   whose panel arrives with nothing in it, such as a product list without products, only a player of YouTube, or only a map in a store without a key for Google Maps,
    becomes a plain link then; the keyboard focus moves to it. A panel that did not arrive changes nothing: the button stays.
 
 ### Mobile Behavior
