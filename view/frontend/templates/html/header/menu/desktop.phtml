@@ -90,6 +90,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
     <?php if ($menuSettings->hasPanelQuery()): ?>
     data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
+    data-background-script="<?=
+        $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax.min.js'))
+    ?>"
+    data-video-script="<?=
+        $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax-video.min.js'))
+    ?>"
     <?php endif; ?>
     <?php if ($pageVersion !== null): ?>
     data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
@@ -494,6 +500,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
     // How long the pointer has to stay on an item: one that only crosses the bar opens and fetches nothing.
     const HOVER_DELAY_MS = 120;
+    // Starting a video makes the first contact with YouTube or Vimeo. A slow pointer on its way along the bar opens
+    // panels too, so a panel has to be open for this long.
+    const VIDEO_DELAY_MS = 400;
 
     function megaMenuDesktop() {
         // What the panel shows and no more: the query travels in the URL.
@@ -535,6 +544,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             storeCode: '',
             // Empty when nothing answers, or not for this page: the panels show the plain links.
             graphqlPath: '',
+            // Hyvä's two scripts for video backgrounds: that for all backgrounds, and what it needs for videos.
+            videoScripts: [],
             loadingText: '',
             // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
             // login, a logout, the currency and the store view; the group is the one the page was made for.
@@ -547,6 +558,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             init() {
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
+                this.videoScripts = [this.$root.dataset.backgroundScript, this.$root.dataset.videoScript];
                 this.pageVersion = this.$root.dataset.pageVersion || '';
                 this.pageGroup = this.$root.dataset.customerGroup || '';
                 if (this.pageVersion && document.hasFocus()) {
@@ -657,9 +669,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // noembed and noframes are raw-text elements of the same kind; none belongs in
                 // a menu panel.
                 root.querySelectorAll(
-                    'script, style, iframe, frame, frameset, object, embed, template, svg, math, link, meta, base, '
+                    'script, iframe, frame, frameset, object, embed, template, svg, math, link, meta, base, '
                     + 'noscript, noembed, noframes'
                 ).forEach(el => el.remove());
+                // The server lets no stored style through but Page Builder's, and marks those: each rule in them is for
+                // elements that it names one by one. Any other style here comes from a widget and could be for the
+                // whole page. The text of a style is read as HTML once more, so it may not begin a tag.
+                root.querySelectorAll('style').forEach(el => {
+                    if (!el.hasAttribute('data-megamenu-styles') || el.textContent.includes('<')) {
+                        el.remove();
+                    }
+                });
                 // Strip control chars/whitespace before the scheme test: a browser
                 // does that itself when resolving the URL, so href="java\tscript:..."
                 // executes while a raw /^javascript:/ test misses it.
@@ -1049,8 +1069,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopPanel() {
         return {
             panel: null,
+            // Set while the block has videos: ends them.
+            endVideos: null,
             init() {
                 this.panel = this.panelCache[this.panelItemId] || null;
+            },
+            // Alpine calls this when the content goes, for example because it is too old and is asked for again.
+            destroy() {
+                if (this.endVideos) {
+                    this.endVideos();
+                }
             },
             featuredType() {
                 return this.panel && this.panel.featured ? this.panel.featured.type : 'none';
@@ -1083,6 +1111,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 block.querySelectorAll('[data-content-type=slider]').forEach((slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
                 });
+                this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
             },
             // "All buttons are same size": each is as wide as the widest.
@@ -1173,6 +1202,170 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         }
                     };
                 });
+            },
+            // Video backgrounds begin a moment after the panel has opened, play only while it is open, and are those
+            // that Hyvä plays on a page: of banners, of slides, and of rows with "Enable Parallax". Nothing is loaded
+            // for them before.
+            setUpVideos(block) {
+                const places = [...block.querySelectorAll('[data-background-type=video]')].filter(place =>
+                    place.closest('[data-content-type=banner], [data-content-type=slide]')
+                    || place.dataset.enableParallax === '1');
+                if (places.length === 0) {
+                    return;
+                }
+                const isShown = () => block.offsetWidth > 0;
+                let wasShown = false;
+                let timer = 0;
+                let videos = null;
+                const start = async () => {
+                    // The panel can be closed by the time the scripts are there: the next opening starts the videos.
+                    if (await this.loadVideoScripts() && !videos && isShown()) {
+                        videos = places.map(place => this.startVideo(place, isShown));
+                    }
+                };
+                const observer = new ResizeObserver(() => {
+                    if (isShown() === wasShown) {
+                        return;
+                    }
+                    wasShown = !wasShown;
+                    clearTimeout(timer);
+                    if (videos) {
+                        videos.forEach(video => video.follow());
+                    } else if (wasShown) {
+                        timer = setTimeout(start, VIDEO_DELAY_MS);
+                    }
+                });
+                observer.observe(block);
+                this.endVideos = () => {
+                    observer.disconnect();
+                    clearTimeout(timer);
+                    (videos || []).forEach(video => video.end());
+                };
+            },
+            // Whether both scripts are there, the second after the first. One that is on its way already, for the page
+            // or for another panel, is not loaded twice; one that fails is asked for again at another opening.
+            async loadVideoScripts() {
+                const [background, video] = this.videoScripts;
+                for (const [name, address] of [['jarallax', background], ['VideoWorker', video]]) {
+                    if (!window[name] && address) {
+                        await new Promise(resolve => {
+                            let script = [...document.scripts].find(({ src }) => src === address);
+                            if (!script) {
+                                script = document.createElement('script');
+                                script.src = address;
+                                document.head.append(script);
+                            }
+                            script.addEventListener('load', resolve);
+                            script.addEventListener('error', () => {
+                                script.remove();
+                                resolve();
+                            });
+                        });
+                    }
+                    if (!window[name]) {
+                        return false;
+                    }
+                }
+                return true;
+            },
+            // Gives a place its video and fallback picture. follow() is for when the panel or the slide comes or goes.
+            startVideo(place, isShown) {
+                // Hyvä's class for sliders makes a slide inert while it is out of view.
+                const isSeen = () => isShown() && place.closest('[inert]') === null;
+                let isReady = false;
+                // The theme's styles for a banner or a slide with a video look for this class.
+                place.classList.add('jarallax');
+                window.jarallax(place, {
+                    imgSrc: place.dataset.videoFallbackSrc,
+                    speed: parseFloat(place.dataset.parallaxSpeed) || 0.5,
+                    videoLazyLoading: place.dataset.videoLazyLoad,
+                    disableVideo: () => !isReady || !isSeen()
+                });
+                const background = place.jarallax;
+                const video = background.video;
+                if (!video) {
+                    return { follow() {}, end() {} };
+                }
+
+                // A background is nothing for the Tab key or a screen reader. And a browser rejects the start of a file
+                // that is stopped before it could play: nobody has to read that.
+                const getVideo = video.getVideo;
+                video.getVideo = insert => getVideo.call(video, film => {
+                    insert(film);
+                    film.setAttribute('tabindex', '-1');
+                    film.setAttribute('aria-hidden', 'true');
+                    const begin = film.play;
+                    if (begin) {
+                        film.play = () => begin.call(film).catch(() => {});
+                    }
+                });
+
+                let wasSeen = isSeen();
+                let isStopping = false;
+                // The script looks at its places when they move up or down, not when a slide comes in from the side.
+                const goOn = () => {
+                    const { videoPlayOnlyVisible, videoLoop } = background.options;
+                    // Without a fallback picture of its own the place waits for one of YouTube or Vimeo.
+                    if (background.image.$container) {
+                        background.onScroll();
+                    }
+                    if (!videoPlayOnlyVisible && !background.videoError && (videoLoop || !background.videoEnded)) {
+                        video.play();
+                    }
+                };
+                const stop = () => {
+                    isStopping = true;
+                    video.pause();
+                };
+                const follow = () => {
+                    if (isSeen() !== wasSeen) {
+                        wasSeen = !wasSeen;
+                        if (wasSeen) {
+                            goOn();
+                        } else {
+                            stop();
+                        }
+                    }
+                };
+                // The script plays a video when it is loaded, when it begins again and when the window changes.
+                const play = video.play;
+                video.play = (...from) => {
+                    if (isSeen()) {
+                        play.apply(video, from);
+                    }
+                };
+                // The player of Vimeo begins by itself.
+                video.on('play', () => {
+                    isStopping = false;
+                    if (!isSeen()) {
+                        stop();
+                    }
+                });
+                // The players of YouTube and Vimeo stop a moment after they are told to: the panel can be open again.
+                video.on('pause', () => {
+                    const isLate = isStopping && isSeen();
+                    isStopping = false;
+                    if (isLate) {
+                        goOn();
+                    }
+                });
+                const slider = place.closest('[data-content-type=slider]');
+                if (slider) {
+                    slider.addEventListener('slideChange', follow);
+                }
+                isReady = true;
+                if (wasSeen) {
+                    goOn();
+                }
+                return {
+                    follow,
+                    end() {
+                        stop();
+                        if (background.image.$container) {
+                            window.jarallax(place, 'destroy');
+                        }
+                    }
+                };
             },
             gridStyle() {
                 return this.megaMenuPanelGridStyle(this.panel);
