@@ -35,6 +35,10 @@ const browser = {
     // The page's window, and the scripts that are in the page.
     window: null,
     scripts: [],
+    // The places whose changes are watched: [node, options, what runs then].
+    changes: [],
+    // Whether the shopper has a pointer that can rest on an element, as a mouse can.
+    canHover: true,
     // Whether the theme has that class, and how many elements its arrows' template has side by side.
     hasSliders: true,
     arrows: 1,
@@ -49,6 +53,8 @@ afterEach(() => {
     browser.hasSliders = true;
     browser.arrows = 1;
     browser.scripts = [];
+    browser.changes = [];
+    browser.canHover = true;
     delete browser.window.jarallax;
     delete browser.window.VideoWorker;
     timers.clear();
@@ -82,7 +88,11 @@ function loadComponents() {
     let onInit = null;
     const sandbox = {
         window: {
-            matchMedia: () => ({ matches: true }),
+            matchMedia: () => ({
+                get matches() {
+                    return browser.canHover;
+                }
+            }),
             innerHeight: 700,
             location: browser.location,
             get sessionStorage() {
@@ -122,7 +132,8 @@ function loadComponents() {
         Date: { now: () => Date.now() + browser.later },
         AbortController,
         DOMParser: class {
-            parseFromString() {
+            parseFromString(text) {
+                browser.given = text;
                 return { body: browser.parsed };
             }
         },
@@ -141,6 +152,17 @@ function loadComponents() {
             }
             disconnect() {
                 browser.observed = browser.observed.filter(([, run]) => run !== this.run);
+            }
+        },
+        MutationObserver: class {
+            constructor(run) {
+                this.run = run;
+            }
+            observe(watched, options) {
+                browser.changes.push([watched, options, this.run]);
+            }
+            disconnect() {
+                browser.changes = browser.changes.filter(([, , run]) => run !== this.run);
             }
         },
         get SnapSlider() {
@@ -170,6 +192,7 @@ function loadComponents() {
 
 // A script that is put into the page. It loads, or fails to, when the test says so.
 class Script extends EventTarget {
+    dataset = {};
     remove() {
         browser.scripts = browser.scripts.filter((script) => script !== this);
     }
@@ -215,14 +238,22 @@ function part(name, attributes = {}, children = []) {
     };
 }
 
+/** The dot for this slide. */
+function dotFor(number) {
+    const dot = part('dot', { 'data-target-id': `slide-${number}` });
+    dot.getAttribute = (name) => dot.written[name];
+    dot.isConnected = true;
+    return dot;
+}
+
 // Hyvä's class for sliders, as far as the menu knows it: with dots it has a pager, else none.
 class Slider {
     constructor(...given) {
         browser.sliders.push(given);
         this.pager = null;
         if (given[1].autoPager) {
-            const dots = [part('dot'), part('dot')];
-            this.pager = { querySelectorAll: () => dots };
+            const dots = [1, 2].map((number) => dotFor(number));
+            this.pager = { dots, querySelectorAll: () => this.pager.dots };
             given[0].append(...dots);
         }
         given[0].made = this;
@@ -1278,7 +1309,8 @@ test("of the styles of a CMS block only those that the server has named as Page 
     const named = { 'data-megamenu-styles': '' };
     const styles = [style(named, rule), style({}, rule), style(named, rule + '<b>')];
     browser.parsed = element({}, { style: styles, '*': styles });
-    root().sanitizeCmsHtml('<section></section>', 9);
+    root().sanitizeCmsHtml('<style></style>', 9);
+    assert.equal(browser.given, '<body><style></style>', 'what comes before the first element goes to the head');
     assert.deepEqual(
         styles.map(({ isRemoved }) => isRemoved),
         [false, true, true]
@@ -1332,7 +1364,9 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
     cms.setUpVideos = () => done.push('videos');
+    cms.setUpHover = (place) => done.push(place);
     const found = {
+        '[data-content-type=banner], [data-content-type=slide]': ['a banner', 'a slide'],
         '[data-content-type=buttons][data-same-width=true]': ['buttons'],
         '[data-content-type=slider]': ['first', 'second']
     };
@@ -1344,9 +1378,65 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         'buttons',
         ['first', 'megamenu-slider-9-1'],
         ['second', 'megamenu-slider-9-2'],
+        'a banner',
+        'a slide',
         'videos',
         ['megamenu-content-changed', true]
     ]);
+});
+
+/** A banner or a slide with these settings, a link, a button and an overlay, after the menu has set it up. */
+function tipWith(dataset) {
+    const button = Object.assign(part('button'), { style: {} });
+    const overlay = Object.assign(part('overlay'), { style: {}, dataset: { overlayColor: '#fde68a' } });
+    const tip = Object.assign(part('banner'), { dataset, hasFocusRing: false });
+    tip.querySelector = (selector) => {
+        if (selector === ':focus-visible') {
+            return tip.hasFocusRing ? button : null;
+        }
+        return selector === '.pagebuilder-overlay' ? overlay : button;
+    };
+    withCmsBlock().setUpHover(tip);
+    return { tip, button, overlay, look: () => [button.style.opacity, overlay.style.backgroundColor] };
+}
+
+test('a button and an overlay "On Hover" show while the pointer or the keyboard focus is there', () => {
+    const { tip, button, look } = tipWith({ showButton: 'hover', showOverlay: 'hover' });
+    const [hidden, shown] = [
+        ['0', 'transparent'],
+        ['1', '#fde68a']
+    ];
+    assert.deepEqual(look(), hidden);
+    assert.equal(button.style.visibility, 'visible', 'the keyboard cannot reach the button');
+    tip.listeners.mouseenter();
+    assert.deepEqual(look(), shown);
+    tip.listeners.mouseleave();
+    assert.deepEqual(look(), hidden);
+
+    tip.hasFocusRing = true;
+    tip.listeners.focusin();
+    assert.deepEqual(look(), shown);
+    tip.listeners.mouseenter();
+    tip.listeners.mouseleave();
+    assert.deepEqual(look(), shown, 'the pointer hides what the keyboard shows');
+    tip.listeners.focusout();
+    assert.deepEqual(look(), hidden);
+    tip.hasFocusRing = false;
+    tip.listeners.focusin();
+    assert.deepEqual(look(), hidden, 'a click with the mouse keeps the button there');
+});
+
+test('without a pointer that can rest, the button and the overlay "On Hover" show at once', () => {
+    browser.canHover = false;
+    const { tip, look } = tipWith({ showButton: 'hover', showOverlay: 'hover' });
+    assert.deepEqual(look(), ['1', '#fde68a']);
+    assert.deepEqual(tip.listeners, {});
+});
+
+test('a button or an overlay with another setting stays as Page Builder stored it', () => {
+    assert.deepEqual(tipWith({ showButton: 'always', showOverlay: 'never' }).look(), [undefined, undefined]);
+    assert.deepEqual(tipWith({ showButton: 'hover', showOverlay: 'always' }).look(), ['0', undefined]);
+    assert.deepEqual(tipWith({ showButton: 'never', showOverlay: 'hover' }).look(), [undefined, 'transparent']);
 });
 
 test('buttons of the same size get the width of the widest', () => {
@@ -1496,6 +1586,52 @@ test("Hyvä's class gets the focus for a dot only from inside the slider, and ha
     assert.ok(plain.slider.made.pager, 'its script fails when a dot of another slider has the focus');
 });
 
+test('a dot that the slider makes anew has the focus of the old one, and its guard', () => {
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    const { pager } = slider.made;
+    const [[watched, options, changed]] = browser.changes;
+    assert.equal(watched, pager);
+    assert.deepEqual({ ...options }, { childList: true });
+    const remake = () => {
+        pager.dots.forEach((dot) => {
+            dot.isConnected = false;
+        });
+        pager.dots = [1, 2].map((number) => dotFor(number));
+        slider.append(...pager.dots);
+        changed();
+    };
+    const focusDot = () => {
+        [, browser.focused] = pager.dots;
+        slider.listeners.focusin({ target: browser.focused });
+    };
+
+    focusDot();
+    browser.focused = body;
+    remake();
+    assert.equal(browser.focused, pager.dots[1]);
+
+    // A browser can say that the focus leaves the dot while the dot goes.
+    focusDot();
+    slider.listeners.focusout({ target: browser.focused });
+    browser.focused = body;
+    remake();
+    assert.equal(browser.focused, pager.dots[1]);
+
+    // The shopper had left the dot before.
+    focusDot();
+    slider.listeners.focusout({ target: browser.focused });
+    browser.focused = body;
+    wait(0);
+    remake();
+    assert.equal(browser.focused, body, 'the slider takes a focus that it did not have');
+
+    const elsewhere = part('button');
+    browser.focused = elsewhere;
+    remake();
+    pager.dots[0].focus();
+    assert.equal(browser.focused, elsewhere, 'the new dot takes a focus from outside');
+});
+
 test('a slider that was closed in the middle of a turn is at rest when its panel opens', () => {
     const told = [];
     const cms = withCmsBlock();
@@ -1545,13 +1681,13 @@ function place(kind, dataset = {}) {
         dataset: { videoFallbackSrc: '/tent.png', videoLazyLoad: 'true', parallaxSpeed: '0.3', ...dataset },
         classList: { add: () => {} },
         isInert: false,
-        slider: kind === 'slide' ? part('slider') : null,
+        slide: kind === 'slide' ? part('slide') : null,
         closest(selector) {
             if (selector === '[inert]') {
                 return this.isInert ? this : null;
             }
-            if (selector === '[data-content-type=slider]') {
-                return this.slider;
+            if (selector === '[data-content-type=slide]') {
+                return this.slide;
             }
             assert.equal(selector, '[data-content-type=banner], [data-content-type=slide]');
             return kind === 'row' ? null : this;
@@ -1662,6 +1798,42 @@ test('a script that is on its way is not loaded twice, and one that failed is as
     assert.equal(browser.scripts.length, 1, 'the script is not asked for again');
 });
 
+test("a script of the theme that is on its way is waited for, but not for ever", async () => {
+    const [ofTheTheme, failed] = [new Script(), new Script()];
+    ofTheTheme.src = PICTURES;
+    failed.src = VIDEOS;
+    browser.scripts = [ofTheTheme, failed];
+    const banner = place('banner');
+    videosOf(banner);
+    wait(400);
+    await settled();
+    await ofTheTheme.arrives('jarallax', jarallax);
+    assert.deepEqual(browser.scripts, [ofTheTheme, failed], 'a script that is on its way is loaded twice');
+    // The other one failed before the panel was opened, and says nothing more.
+    wait(3000);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES, VIDEOS, VIDEOS]
+    );
+    await browser.scripts[2].arrives('VideoWorker', {});
+    assert.ok(banner.given);
+});
+
+test('a script that arrives without its function is asked for again', async () => {
+    const { open, close } = videosOf(place('banner'));
+    wait(400);
+    await settled();
+    const [empty] = browser.scripts;
+    await empty.arrives('jarallax', undefined);
+    assert.deepEqual(browser.scripts, []);
+    close();
+    open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+});
+
 test('a panel that closes while the scripts load starts its videos at the next opening', async () => {
     const banner = place('banner');
     const { open, close } = videosOf(banner);
@@ -1732,21 +1904,32 @@ test('a player that stops only after the panel is open again goes on', async () 
     assert.deepEqual(banner.told, ['look'], 'a video that stops by itself begins again');
 });
 
-test('the video of a slide waits until its slide shows, and stops when it leaves', async () => {
+test('the video of a slide begins when its slide is first seen, and stops when it leaves', async () => {
     const slide = place('slide');
     slide.isInert = true;
-    await playing(slide);
-    assert.equal(slide.given.disableVideo(), true, 'the video of a slide that does not show is loaded');
-    slide.slider.listeners.slideChange();
-    assert.deepEqual(slide.told, []);
+    const { cms, open, close } = await playing(slide);
+    const [[watched, options, changed]] = browser.changes;
+    assert.equal(watched, slide.slide);
+    assert.deepEqual([...options.attributeFilter], ['inert']);
+    changed();
+    close();
+    open();
+    assert.equal(slide.given, undefined, 'a player is asked for a slide that nobody has turned to');
 
     slide.isInert = false;
-    slide.slider.listeners.slideChange();
+    changed();
     assert.equal(slide.given.disableVideo(), false);
     assert.deepEqual(slide.told, ['look']);
+    const { given } = slide;
     slide.isInert = true;
-    slide.slider.listeners.slideChange();
+    changed();
     assert.deepEqual(slide.told, ['look', 'pause']);
+    slide.isInert = false;
+    changed();
+    assert.deepEqual(slide.told, ['look', 'pause', 'look']);
+    assert.equal(slide.given, given, 'the video is made twice');
+    cms.destroy();
+    assert.deepEqual(browser.changes, []);
 });
 
 test('a video is nothing for the keyboard, and one that is broken off says nothing in the console', async () => {
