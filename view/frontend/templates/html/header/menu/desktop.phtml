@@ -261,7 +261,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                              Restrict CMS block content to trusted admins only.
                                              The classes put the products of a widget, a carousel or a slider
                                              into rows, as many in each as the panel has room for: Hyvä's own
-                                             count follows the window, and nothing in a panel turns a carousel.
+                                             count follows the window, and products are not turned in a panel.
                                              showSliderInRows() marks a slider of products with
                                              data-product-rows; one with banners has no mark.
                                              A long name or price breaks inside its card. -->
@@ -279,6 +279,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                        [&_.product-item]:[overflow-wrap:anywhere]
                                                        [&_.product-item_.price]:whitespace-normal"
                                                 x-html="cmsBlockHtml"
+                                                x-effect="setUpCmsBlock"
                                             ></div>
                                         </template>
 
@@ -479,6 +480,13 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     </div>
     <?php /* Always on the page: a screen reader announces a text that changes, not one that arrives with its element. */ ?>
     <p class="sr-only" role="status" x-text="loadingMessage"></p>
+    <?php /* For a Page Builder slider in a panel: a link to pass it over, then the theme's arrows and place for dots. */ ?>
+    <template data-megamenu-slider-parts>
+        <a class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:p-2 focus:bg-white"><?=
+            $escaper->escapeHtml(__('Press to skip carousel'))
+        ?></a>
+        <?= /* @noEscape */ $block->getBlockHtml('pagebuilder.carousel.nav') ?>
+    </template>
 </div>
 
 <script>
@@ -1017,6 +1025,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 ['@load.capture']() {
                     this.placeOpenPanel();
                 },
+                // Buttons and a slider in a CMS block have got their size.
+                ['@megamenu-content-changed']() {
+                    this.placeOpenPanel();
+                },
                 // A sticky header moves against the window while the page scrolls.
                 ['@scroll.window.passive']() {
                     if (this.open && !this.placing) {
@@ -1049,6 +1061,71 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 return this.isCmsBlock()
                     ? this.sanitizeCmsHtml(this.panel.featured.cms_block_content, this.panelItemId)
                     : '';
+            },
+            // x-effect of the CMS block. Hyvä sets up what Page Builder made once, when the page has loaded, and this
+            // block comes later. In a closed panel nothing has a size, so it waits until the block is first seen.
+            setUpCmsBlock() {
+                const block = this.$el;
+                const observer = new ResizeObserver(() => {
+                    if (block.offsetWidth > 0) {
+                        observer.disconnect();
+                        this.setUpPageBuilder(block);
+                    }
+                });
+                observer.observe(block);
+            },
+            setUpPageBuilder(block) {
+                block.querySelectorAll('[data-content-type="buttons"][data-same-width="true"]')
+                    .forEach(buttons => this.equalizeButtons(buttons));
+                block.querySelectorAll('[data-content-type="slider"]').forEach((slider, index) => {
+                    this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
+                });
+                block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+            },
+            // "All buttons are same size": each is as wide as the widest.
+            equalizeButtons(buttons) {
+                const links = [...buttons.querySelectorAll('[data-element="link"], [data-element="empty_link"]')];
+                const widest = Math.max(0, ...links.map(link => link.offsetWidth));
+                links.forEach(link => {
+                    link.style.minWidth = widest + 'px';
+                });
+            },
+            // A slider of banners works with Hyvä's own class for sliders, which is on every page, and has the arrows
+            // of the theme. The id is for one that has none: the same block can be on the page itself, too.
+            setUpSlider(slider, id) {
+                if (typeof SnapSlider === 'undefined') {
+                    // The slides stay a strip that scrolls sideways.
+                    return;
+                }
+                const hasDots = slider.dataset.showDots === 'true';
+                const track = document.createElement('div');
+                track.className = 'snap-track';
+                track.dataset.track = '';
+                track.append(...slider.children);
+
+                slider.id = slider.id || id;
+                const end = document.createElement('span');
+                end.id = slider.id + '-end';
+                end.tabIndex = -1;
+                const parts = document.querySelector('[data-megamenu-slider-parts]').content.cloneNode(true);
+                const [skip, arrows] = parts.children;
+                skip.setAttribute('href', '#' + end.id);
+                // The focus alone moves: the address of the page is not the slider's.
+                skip.addEventListener('click', event => {
+                    event.preventDefault();
+                    end.focus();
+                });
+                slider.append(skip, track, end);
+
+                if (arrows && slider.dataset.showArrows === 'true') {
+                    slider.append(arrows);
+                    const pager = arrows.querySelector('[data-init-pager]');
+                    if (pager && hasDots) {
+                        pager.setAttribute('data-pager', '');
+                        pager.removeAttribute('data-init-pager');
+                    }
+                }
+                new SnapSlider(slider, { autoPager: hasDots, groupPager: true });
             },
             gridStyle() {
                 return this.megaMenuPanelGridStyle(this.panel);
