@@ -2632,6 +2632,101 @@ test('loop methods read the x-for item and keep the URL and colour rules', () =>
     assert.equal(p.grandUrl.call(scope({ grand: { url: 'https://shop.example/a' } })), 'https://shop.example/a');
 });
 
+// An item without subcategories, as the server prints it: a button, its link in a template, and a panel.
+function leaf(panel, url = '/en/sale.html') {
+    const r = root();
+    const { it, dispatched } = item(r, 7);
+    const link = part('a', { href: url });
+    link.getAttribute = (name) => link.written[name];
+    const button = part('button');
+    const wrapper = part('panel', {}, [part('see all')]);
+    const shown = [button, wrapper];
+    button.replaceWith = (parts) => shown.splice(shown.indexOf(button), 1, ...parts.children);
+    wrapper.remove = () => shown.splice(shown.indexOf(wrapper), 1);
+    const content = {
+        cloneNode: (isDeep) => {
+            assert.equal(isDeep, true, 'the link would be empty');
+            return { children: [link], querySelector: () => link };
+        }
+    };
+    it.$el = button;
+    it.$root.contains = (other) => shown.some((element) => element.contains(other));
+    it.$root.querySelector = (selector) =>
+        ({ '[data-megamenu-plain-link]': { content }, '[data-megamenu-panel]': wrapper })[selector] || null;
+    const arrives = () => {
+        if (panel) {
+            r.panelCache[7] = panel;
+            r.panelCacheTimes[7] = Date.now();
+        } else {
+            r.panelErrors[7] = Date.now();
+        }
+        it.becomeLink();
+    };
+    return { r, it, dispatched, link, button, wrapper, shown, arrives };
+}
+
+test('@M2MAP-1252 an item whose panel arrives empty becomes a link, with the keyboard focus', () => {
+    for (const columns of [[], [{ items: [] }]]) {
+        const { r, it, dispatched, link, button, shown, arrives } = leaf({ columns, featured: null });
+        button.focus();
+        it.toggle();
+        it.becomeLink();
+        assert.equal(shown[0], button, 'control: the panel is still on its way');
+        assert.equal(it.open, true, 'control: the panel is open');
+
+        arrives();
+
+        assert.deepEqual(shown, [link], 'the button or its panel is still there');
+        assert.equal(browser.focused, link, 'the keyboard focus is lost');
+        assert.equal(it.open, false);
+        assert.equal(link.written['aria-current'], undefined);
+
+        const before = dispatched.length;
+        hover(it);
+        assert.deepEqual(asked(dispatched.slice(before)), [], 'the menu asks for the panel again');
+        assert.equal(r.fetched.length, 1);
+        assert.equal(it.showSkeleton(), false);
+    }
+});
+
+test('@M2MAP-1252 the focus moves from the empty panel too, and stays where it is outside the item', () => {
+    const inside = leaf({ columns: [], featured: null });
+    inside.it.toggle();
+    inside.wrapper.children[0].focus();
+    inside.arrives();
+    assert.equal(browser.focused, inside.link);
+
+    const outside = leaf({ columns: [], featured: null });
+    const search = part('search');
+    search.focus();
+    hover(outside.it);
+    outside.arrives();
+    assert.deepEqual(outside.shown, [outside.link], 'control: it is a link');
+    assert.equal(browser.focused, search, 'the shopper is taken out of the search');
+});
+
+test('@M2MAP-1252 the link of the page that is open is marked as such', () => {
+    const { link, arrives } = leaf({ columns: [], featured: null }, '/en/gear.html');
+    arrives();
+    assert.equal(link.written['aria-current'], 'page');
+});
+
+test('@M2MAP-1252 an item keeps its button when its panel has something, or did not arrive', () => {
+    const child = { id: 8, name: 'Lamps' };
+    const panels = {
+        'a block': { columns: [], featured: { type: 'cms_block', cms_block_content: '<p>Lamps</p>' } },
+        'a subcategory': { columns: [{ items: [child] }], featured: null },
+        'no answer': null
+    };
+    for (const [name, panel] of Object.entries(panels)) {
+        const { it, button, wrapper, shown, arrives } = leaf(panel);
+        it.toggle();
+        arrives();
+        assert.deepEqual(shown, [button, wrapper], name);
+        assert.equal(it.open, true, name);
+    }
+});
+
 test('every name an Alpine attribute uses exists on its component or in scope', () => {
     const r = root();
     const { it } = item(r, 1);
