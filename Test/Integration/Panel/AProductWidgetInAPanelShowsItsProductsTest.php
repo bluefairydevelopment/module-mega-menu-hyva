@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\Test\Integration\Panel;
 
+use BlueFairy\MegaMenu\Test\Integration\Helper\ProductNames;
 use BlueFairy\MegaMenu\Test\Integration\Helper\ProductWidget;
 use BlueFairy\MegaMenu\Test\Integration\Helper\RestrictedMenu;
 use BlueFairy\MegaMenu\Test\Integration\Helper\Shoppers;
@@ -130,25 +131,17 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
     /**
      * @return array<string, array{string[]}>
      */
-    public static function namesThatLookLikeMarkup(): array
+    public static function names(): array
     {
-        return [
-            'an element of Page Builder' => [
-                ['a<!--<div data-content-type="html">&#39;&gt;&lt;b x-data x-init=alert(1)&gt;</div>-->'],
-            ],
-            'a style that two names make' => [
-                ['b<!--</style>\'><b x-data x-init=alert(1)>-->', 'a"<!--<style>-->'],
-            ],
-            'an element' => [['Lamp <b x-data x-init=alert(1)>new</b>']],
-        ];
+        return array_map(static fn (array $names): array => [$names], ProductNames::WITH_MARKUP);
     }
 
     /**
-     * Whoever may edit a product must not get a script into the menu with it. The newest product comes first.
+     * The newest product comes first.
      *
      * @param string[] $products
      */
-    #[DataProvider('namesThatLookLikeMarkup')]
+    #[DataProvider('names')]
     public function testTheNameOfAProductIsAlwaysText(array $products): void
     {
         $ids = $this->addProducts(...$products);
@@ -156,8 +149,8 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
 
         $html = $this->blocksFor(Shoppers::GUEST, $categoryId)[$categoryId];
 
-        self::assertStringContainsString('x-init=alert(1)&gt;', $html, 'control: the name is not in the answer');
-        self::assertStringNotContainsString('<b ', $html, 'the name has become markup');
+        self::assertStringContainsString(ProductNames::AS_TEXT, $html, 'control: the name is not in the answer');
+        self::assertStringNotContainsString(ProductNames::AS_MARKUP, $html);
         $cards = new HyvaCards($html);
         // Magento shows an entity in a name as its character, on every page.
         self::assertEqualsCanonicalizing(

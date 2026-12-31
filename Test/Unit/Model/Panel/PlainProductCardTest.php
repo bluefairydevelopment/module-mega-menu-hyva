@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\Test\Unit\Model\Panel;
 
+use BlueFairy\MegaMenu\Test\Integration\Helper\ProductNames;
 use BlueFairy\MegaMenuHyva\Model\Panel\MarkupWithoutScripts;
 use BlueFairy\MegaMenuHyva\Model\Panel\PlainProductCard;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -80,18 +81,25 @@ class PlainProductCardTest extends TestCase
             'an ampersand' => ['Nuts &amp; bolts'],
             'quotes' => ['19&quot; lamp, the &quot;big&quot; one'],
             'Japanese' => ['日本のランプ'],
-            'text that looks like markup' => ['Lamp &lt;b&gt;new&lt;/b&gt;'],
-            // The next three are names that libxml can write as they are between the quotes of a value, where what
-            // reads the panel later finds a comment, an element of Page Builder or a style in them.
-            'an HTML element in a comment' => [
-                'a&lt;!--&lt;div data-content-type=&quot;html&quot;&gt;&amp;#39;&amp;gt;&amp;lt;b x-data'
-                . ' x-init=alert(1)&amp;gt;&lt;/div&gt;--&gt;',
-            ],
-            'the start of a style in a comment' => ['a&quot;&lt;!--&lt;style&gt;--&gt;'],
-            'the end of a style in a comment' => [
-                "b&lt;!--&lt;/style&gt;'&gt;&lt;b x-data x-init=alert(1)&gt;--&gt;",
-            ],
+            ...self::namesWithMarkup(),
         ];
+    }
+
+    /**
+     * As a template writes them.
+     *
+     * @return array<string, array{string}>
+     */
+    private static function namesWithMarkup(): array
+    {
+        $names = [];
+        foreach (ProductNames::WITH_MARKUP as $group => $all) {
+            foreach ($all as $number => $name) {
+                $names[$group . ' ' . $number] = [htmlspecialchars($name, ENT_COMPAT)];
+            }
+        }
+
+        return $names;
     }
 
     #[DataProvider('names')]
