@@ -679,24 +679,27 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // All products of a slider or carousel stand in rows in a panel, so everything that turns it goes: its
             // arrows and dots, what starts its script, and what tells a keyboard or a screen reader to turn it.
             // The same block can be in several panels and on the page itself. An id may be there only once, so the
-            // panel is added to the slider's own ids and to what names them. Other ids in a CMS block stay:
+            // panel is added to the slider's own ids and to what names those. Other ids in a CMS block stay:
             // a merchant's styles can need them.
             // The classes of the block's element find the slider by data-product-rows.
             showSliderInRows(slider, panelId) {
                 slider.setAttribute('data-product-rows', '');
                 slider.querySelectorAll('[data-prev], [data-next], [data-pager], [data-init-pager]')
                     .forEach(el => el.remove());
-                const inPanel = (id) => id + '-panel-' + panelId;
-                [slider, ...slider.querySelectorAll('*')].forEach(el => {
+                const elements = [slider, ...slider.querySelectorAll('*')];
+                const ids = new Set(elements.flatMap(el => Array.from(el.attributes))
+                    .filter(({ name, value }) => name === 'id' && value !== '').map(({ value }) => value));
+                const inPanel = (id) => ids.has(id) ? id + '-panel-' + panelId : id;
+                elements.forEach(el => {
                     Array.from(el.attributes).forEach(({ name, value }) => {
                         if (/^(x-|@|:)/.test(name)) {
                             el.removeAttribute(name);
-                        } else if (name === 'id' && value !== '') {
+                        } else if (name === 'id') {
                             el.setAttribute(name, inPanel(value));
                         } else if (['aria-labelledby', 'aria-describedby', 'aria-controls'].includes(name)) {
                             el.setAttribute(name, value.split(/\s+/).filter(Boolean).map(inPanel).join(' '));
                         } else if (name === 'href' && /^#./.test(value)) {
-                            el.setAttribute(name, inPanel(value));
+                            el.setAttribute(name, '#' + inPanel(value.slice(1)));
                         }
                     });
                 });
