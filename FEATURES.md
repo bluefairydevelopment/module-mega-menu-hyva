@@ -160,6 +160,13 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   none.
 - The products stand in rows, as many in each as the panel has room for. That holds for Page Builder's carousel and for
   Hyvä's product slider too: all their products show at once, without arrows, dots or autoplay.
+- Page Builder's *Slider* turns with the arrows and dots that are switched on in it, with Hyvä's own slider script. It does
+  not turn by itself, on a page or in a panel: Hyvä 1.4 and later have no autoplay and no endless loop for it.
+- Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
+  the panel.
+- Page Builder's styles are left out with the other `<style>` elements, so colours, spacing, minimum heights and background
+  pictures of rows, banners, slides and buttons do not show. Video backgrounds and their fallback pictures do not show
+  either, nor does an overlay that appears under the pointer.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
