@@ -71,7 +71,10 @@ class PageBuilderMapsTest extends TestCase
     {
         $google = $this->createMock(GoogleMapsApi::class);
         $google->expects(self::never())->method(self::anything());
-        $maps = new PageBuilderMaps($this->createStub(Manager::class), $google);
+        $modules = $this->createStub(Manager::class);
+        // Magento's method declares no return type, so a stub without an answer gives null, which a shop never does.
+        $modules->method('isEnabled')->willReturn(false);
+        $maps = new PageBuilderMaps($modules, $google);
 
         self::assertSame('', $maps->libraryUrl());
         self::assertSame('', $maps->style());
