@@ -1119,9 +1119,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
             },
-            // "Show Button" and "Show Overlay" on "On Hover": Page Builder stores them hidden. They show while the pointer
-            // or the keyboard focus is in the banner or slide, and always where no pointer can rest on it. The button is
-            // only transparent in between, so that the Tab key reaches it.
+            // "Show Button" and "Show Overlay" on "On Hover": Page Builder stores them hidden. They show while the
+            // pointer or the keyboard focus is in the banner or slide, and always where no pointer can rest on it. The
+            // button is only transparent in between, so that the Tab key reaches it.
             setUpHover(place) {
                 const isOnHover = setting => place.dataset[setting] === 'hover';
                 const button = isOnHover('showButton')
@@ -1228,8 +1228,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // The class also moves the focus to its own dot when a dot of any slider on the page has it, and fails
             // there without dots of its own. So a dot takes the focus from a script only inside this slider, and a
             // slider without dots gets an empty place for them, which is not on the page.
-            // When something comes into its slides, as a video does, the class of some versions makes all its dots anew:
-            // the new dot gets the focus that the old one had.
+            // When something comes into its slides, as a video does, the class of some versions makes all its dots
+            // anew: the new dot gets the focus that the old one had.
             keepFocus(slider, track, turned) {
                 const isOff = element => element.disabled || element.closest('[inert]') !== null;
                 let focused = null;
