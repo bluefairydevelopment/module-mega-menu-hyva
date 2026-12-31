@@ -170,13 +170,18 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 - Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
   the panel.
 - Page Builder's colours, borders, spacing, alignment and minimum heights show as on a CMS page, and an element that is
-  hidden there is hidden in the panel. Background pictures do not show, nor does an overlay that appears under the
-  pointer.
-- The video background of a banner, a slide or a row shows its fallback picture and plays while the panel is open. For a
+  hidden there is hidden in the panel. Background pictures do not show.
+- A button or an overlay of a banner or slide that is set to *On Hover* shows while the pointer is on the banner or slide,
+  or the keyboard focus in it. On a device without a pointer, such as a tablet, both show all the time.
+- The video background of a banner, a slide or a row plays while the panel is open, and shows its fallback picture until
+  the video plays, but for the first 0.4 seconds. This needs the theme's own scripts for backgrounds. For a
   row *Enable Parallax* has to be on, as on a CMS page on Hyvä. Nothing of it is loaded before the panel has been open for
   0.4 seconds, so a pointer that passes over the bar loads nothing; the phone menu, which shows no CMS block, never does.
-  The video of a slide is asked for when its slide shows, and stops when the slide leaves. The script of YouTube's or
-  Vimeo's player is loaded with the first videos of the panel, also for a slide that nobody has turned to.
+  The picture and the video of a slide are asked for when the shopper first sees the slide, and the video stops when the
+  slide leaves.
+- The browser asks YouTube or Vimeo for something only for such a video, and not before that moment: for the player's
+  script and the player, and for a preview picture if the video has no fallback picture of its own. A slide that nobody
+  turns to asks for nothing. The README names the addresses.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
