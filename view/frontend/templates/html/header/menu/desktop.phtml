@@ -252,6 +252,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                     <div
                                         class="megamenu-panel-loaded"
                                         x-data="megaMenuDesktopPanel"
+                                        x-effect="letSlidersRest"
                                     >
                                         <!-- CMS block: rendered full-width, outside the column grid.
                                              x-html renders raw HTML from the server-side GraphQL resolver.
@@ -1074,10 +1075,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 });
                 observer.observe(block);
             },
+            // No double quotes in these selectors: Hyvä looks for such attributes, written with them, in all that a
+            // page prints, and would load its scripts for Page Builder on every page.
             setUpPageBuilder(block) {
-                block.querySelectorAll('[data-content-type="buttons"][data-same-width="true"]')
+                block.querySelectorAll('[data-content-type=buttons][data-same-width=true]')
                     .forEach(buttons => this.equalizeButtons(buttons));
-                block.querySelectorAll('[data-content-type="slider"]').forEach((slider, index) => {
+                block.querySelectorAll('[data-content-type=slider]').forEach((slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
                 });
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
@@ -1090,11 +1093,22 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     link.style.minWidth = widest + 'px';
                 });
             },
-            // A slider of banners works with Hyvä's own class for sliders, which is on every page, and has the arrows
-            // of the theme. The id is for one that has none: the same block can be on the page itself, too.
+            // x-effect of the panel's content, for each opening. Hyvä's class takes no order from an arrow until the
+            // browser says that the slides have come to rest, and it may never say so in a panel that was closed
+            // meanwhile. The class listens for one of these two events.
+            letSlidersRest() {
+                if (!this.open) {
+                    return;
+                }
+                const atRest = 'onscrollend' in window ? 'scrollend' : 'scroll';
+                this.$el.querySelectorAll('[data-content-type=slider] > [data-track]')
+                    .forEach(track => track.dispatchEvent(new Event(atRest)));
+            },
+            // A slider of banners works with Hyvä's own class for sliders and has the arrows of the theme. The id is
+            // for one that has none: the same block can be on the page itself, too.
             setUpSlider(slider, id) {
                 if (typeof SnapSlider === 'undefined') {
-                    // The slides stay a strip that scrolls sideways.
+                    // The slides stay as the theme's styles show them.
                     return;
                 }
                 const hasDots = slider.dataset.showDots === 'true';
@@ -1108,7 +1122,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 end.id = slider.id + '-end';
                 end.tabIndex = -1;
                 const parts = document.querySelector('[data-megamenu-slider-parts]').content.cloneNode(true);
-                const [skip, arrows] = parts.children;
+                const [skip, ...arrows] = parts.children;
                 skip.setAttribute('href', '#' + end.id);
                 // The focus alone moves: the address of the page is not the slider's.
                 skip.addEventListener('click', event => {
@@ -1117,15 +1131,36 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 });
                 slider.append(skip, track, end);
 
-                if (arrows && slider.dataset.showArrows === 'true') {
-                    slider.append(arrows);
-                    const pager = arrows.querySelector('[data-init-pager]');
+                if (slider.dataset.showArrows === 'true') {
+                    slider.append(...arrows);
+                    const pager = slider.querySelector('[data-init-pager]');
                     if (pager && hasDots) {
                         pager.setAttribute('data-pager', '');
                         pager.removeAttribute('data-init-pager');
                     }
                 }
-                new SnapSlider(slider, { autoPager: hasDots, groupPager: true });
+                this.keepFocus(slider, track, new SnapSlider(slider, { autoPager: hasDots, groupPager: true }));
+            },
+            // Hyvä's class switches an arrow off at the last slide. The browser would take the focus off it, to no
+            // element at all, and Escape could not bring it back to the menu: the slides get it.
+            // The class also moves the focus to its own dot when a dot of any slider on the page has it, and fails
+            // there without dots of its own. So a dot takes the focus from a script only inside this slider, and a
+            // slider without dots gets an empty place for them, which is not on the page.
+            keepFocus(slider, track, turned) {
+                slider.addEventListener('slideChange', () => {
+                    const { activeElement } = document;
+                    if (activeElement && activeElement.disabled && slider.contains(activeElement)) {
+                        track.focus({ preventScroll: true });
+                    }
+                });
+                turned.pager = turned.pager || document.createElement('div');
+                turned.pager.querySelectorAll('button').forEach(dot => {
+                    dot.focus = options => {
+                        if (slider.contains(document.activeElement)) {
+                            HTMLElement.prototype.focus.call(dot, options);
+                        }
+                    };
+                });
             },
             gridStyle() {
                 return this.megaMenuPanelGridStyle(this.panel);
