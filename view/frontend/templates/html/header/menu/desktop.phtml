@@ -603,8 +603,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     this.hearOfRefusedKey();
                 }
             },
-            // Google calls the function gm_authFailure of the page when it refuses the store's key, and shows an error in
-            // the place of each map. The page can set its own for a map of its content, before or after this and before
+            // Google calls the function gm_authFailure of the page when it refuses the store's key, and shows an error
+            // in the place of each map. The page can set its own for a map of its content, before or after this and before
             // any panel is open, so the menu listens from the start and passes the call on.
             hearOfRefusedKey() {
                 let others = window.gm_authFailure;
