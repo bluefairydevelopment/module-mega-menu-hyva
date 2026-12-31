@@ -503,6 +503,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     // Starting a video makes the first contact with YouTube or Vimeo. A slow pointer on its way along the bar opens
     // panels too, so a panel has to be open for this long.
     const VIDEO_DELAY_MS = 400;
+    // How long a slide has to be seen before its video starts: a jump to another slide scrolls past those between.
+    const SLIDE_DELAY_MS = 250;
     // How long a script that the page itself has asked for may take before the menu asks for it, too.
     const SCRIPT_WAIT_MS = 3000;
 
@@ -1292,12 +1294,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 let timer = 0;
                 let videos = null;
                 const followAll = () => videos.forEach(video => video.follow());
-                const turned = new MutationObserver(followAll);
+                const turned = new MutationObserver(() => followAll());
                 const start = async () => {
                     // The panel can be closed by the time the scripts are there: the next opening starts the videos.
                     if (await this.loadVideoScripts() && !videos && isShown()) {
                         videos = places.map(place => this.followVideo(place, isShown));
-                        followAll();
                         // Hyvä's class for sliders makes a slide inert while it is out of view. It does not tell of
                         // each new slide, so this is what counts.
                         places.map(place => place.closest('[data-content-type=slide]')).filter(slide => slide)
@@ -1324,20 +1325,27 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     (videos || []).forEach(video => video.end());
                 };
             },
-            // The video of a place, which starts when the place is first seen. follow() is for when the panel or the
-            // slide comes or goes.
+            // The video of a place, which starts at once if the place is seen, else when it has been seen for a moment.
+            // follow() is for when the panel or the slide comes or goes.
             followVideo(place, isShown) {
                 const isSeen = () => isShown() && place.closest('[inert]') === null;
-                let video = null;
+                let video = isSeen() ? this.startVideo(place, isSeen) : null;
+                let timer = 0;
                 return {
                     follow: () => {
                         if (video) {
                             video.follow();
-                        } else if (isSeen()) {
-                            video = this.startVideo(place, isSeen);
+                        } else if (!isSeen()) {
+                            clearTimeout(timer);
+                            timer = 0;
+                        } else if (timer === 0) {
+                            timer = setTimeout(() => {
+                                video = this.startVideo(place, isSeen);
+                            }, SLIDE_DELAY_MS);
                         }
                     },
                     end: () => {
+                        clearTimeout(timer);
                         if (video) {
                             video.end();
                         }
