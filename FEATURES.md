@@ -147,8 +147,9 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 
 **CMS block behaviour:**
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
-- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve) and drops the `<style>` elements stored in it
-  and in a CMS block placed inside this one. PageBuilder's HTML Code elements work too.
+- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve). Of the styles stored in it,
+  and in a CMS block placed inside this one, it keeps Page Builder's own rules and drops every other. PageBuilder's HTML
+  Code elements work too.
 - The products of a widget, such as *Catalog Products List*, Page Builder's *Products* or Hyvä's product slider, show with the
   theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, and link to their pages. Before the
   panel is sent, the server takes out of each card what needs a script or a drawing: buttons such as **Add to Cart**,
@@ -168,12 +169,18 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   link, the focus moves to the slides, so that Escape still brings it back to the menu.
 - Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
   the panel.
-- Page Builder's styles are left out with the other `<style>` elements, so colours, spacing, minimum heights and background
-  pictures of rows, banners, slides and buttons do not show. Video backgrounds and their fallback pictures do not show
-  either, nor does an overlay that appears under the pointer.
+- Page Builder's colours, borders, spacing, alignment and minimum heights show as on a CMS page, and an element that is
+  hidden there is hidden in the panel. Background pictures do not show, nor does an overlay that appears under the
+  pointer.
+- The video background of a banner, a slide or a row shows its fallback picture and plays while the panel is open. For a
+  row *Enable Parallax* has to be on, as on a CMS page on Hyvä. Nothing of it is loaded before the panel has been open for
+  0.4 seconds, so a pointer that passes over the bar loads nothing; the phone menu, which shows no CMS block, never does.
+  The video of a slide is asked for when its slide shows, and stops when the slide leaves. The script of YouTube's or
+  Vimeo's player is loaded with the first videos of the panel, also for a slide that nobody has turned to.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
-  - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
+  - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
+  - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
