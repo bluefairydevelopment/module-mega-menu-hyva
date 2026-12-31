@@ -104,6 +104,7 @@ class PlainProductCard
             return null;
         }
         $xpath = new \DOMXPath($body);
+        $this->liftContentOut($xpath->query('//' . implode(' | //', self::VOID)) ?: []);
         // The price first: it is found by its button.
         $paths = [self::PRICE_BEHIND_A_BUTTON, self::NEEDS_A_SCRIPT, self::NEVER_SEEN, self::NAMES_AN_ID];
         foreach ($paths as $path) {
@@ -135,6 +136,28 @@ class PlainProductCard
         }
 
         return $isRead && $document->getElementsByTagName('body')->length === 1 ? $document : null;
+    }
+
+    /**
+     * Put what is in an element without an end tag behind it, in the same order.
+     *
+     * DOMDocument reads by the rules of HTML 4. It does not know that <source>, <track> and <wbr> have no end, and takes
+     * what follows for their content: the picture after a <source>, or the rest of a name after a <wbr>.
+     *
+     * @param iterable<\DOMNode|\DOMNameSpaceNode> $elements
+     * @return void
+     */
+    private function liftContentOut(iterable $elements): void
+    {
+        foreach ($elements as $element) {
+            if (!$element instanceof \DOMElement) {
+                continue;
+            }
+            $next = $element->nextSibling;
+            foreach (iterator_to_array($element->childNodes) as $child) {
+                $element->parentNode?->insertBefore($child, $next);
+            }
+        }
     }
 
     /**
