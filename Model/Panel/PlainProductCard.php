@@ -16,8 +16,8 @@ namespace BlueFairy\MegaMenuHyva\Model\Panel;
  * removes them in the browser. So is what a shopper would not see without its script, and a price that is behind a
  * button. What has nothing in it after that goes as well.
  *
- * The card is written here and not by DOMDocument, which can leave a "<" in the value of an attribute as it is and put
- * the value in single quotes. A product's name could then look like a tag to whatever reads the panel later.
+ * The card is written here and not by DOMDocument, so that every value stands in double quotes, with the characters
+ * that mean something in markup as entities.
  */
 class PlainProductCard
 {
@@ -145,8 +145,8 @@ class PlainProductCard
     /**
      * Put what is in an element without an end tag behind it, in the same order.
      *
-     * DOMDocument reads by the rules of HTML 4. It does not know that <source>, <track> and <wbr> have no end, and takes
-     * what follows for their content: the picture after a <source>, or the rest of a name after a <wbr>.
+     * DOMDocument reads by the rules of HTML 4. It does not know that <source>, <track> and <wbr> have no end, and
+     * takes what follows for their content: the picture after a <source>, or the rest of a name after a <wbr>.
      *
      * @param iterable<\DOMNode|\DOMNameSpaceNode> $elements
      * @return void
