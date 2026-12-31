@@ -1,0 +1,280 @@
+<?php
+
+/**
+ * Copyright © 2026 Blue Fairy Development. All rights reserved.
+ */
+
+declare(strict_types=1);
+
+namespace BlueFairy\MegaMenuHyva\Test\Integration\Panel;
+
+use BlueFairy\MegaMenu\Test\Integration\Helper\ProductWidget;
+use BlueFairy\MegaMenu\Test\Integration\Helper\RestrictedMenu;
+use BlueFairy\MegaMenu\Test\Integration\Helper\Shoppers;
+use BlueFairy\MegaMenuHyva\Test\Integration\Helper\HyvaCards;
+use BlueFairy\MegaMenuHyva\Test\Integration\Helper\OpensPanels;
+use BlueFairy\MegaMenuHyva\Test\Integration\Helper\ThemeOfTheStore;
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Product;
+use Magento\Framework\App\Config\MutableScopeConfigInterface;
+use Magento\Framework\View\LayoutInterface;
+use Magento\GraphQlCache\Controller\AbstractGraphqlCacheTest;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * M2MAP-1251: a CMS block in a panel has a product widget, and the store has a Hyvä theme. The panel shows each product
+ * with the theme's own card, without what cannot work there. It showed no product at all.
+ *
+ * Category Permissions are off, also on Adobe Commerce.
+ *
+ * @magentoAppArea graphql
+ * @magentoDbIsolation disabled
+ * @magentoAppIsolation enabled
+ * @magentoCache full_page enabled
+ * @magentoCache block_html enabled
+ */
+#[CoversNothing]
+class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTest
+{
+    use OpensPanels;
+
+    private const GRID = 'Magento_CatalogWidget::product/widget/content/grid.phtml';
+
+    private const CAROUSEL = 'Magento_PageBuilder::catalog/product/widget/content/carousel.phtml';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->menu = new RestrictedMenu();
+        $this->shoppers = new Shoppers();
+        ThemeOfTheStore::set(ThemeOfTheStore::HYVA);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            $this->deleteWhatIsCommitted();
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    public function testAGuestSeesEachProductWithItsPicturePriceAndLink(): void
+    {
+        [$desk, $cafe] = $this->addProducts('Desk lamp', 'Café & Crème lamp');
+        $cards = $this->cardsFor(Shoppers::GUEST, $this->addPanel('M1251 Lamps', $this->widget($desk, $cafe)));
+
+        self::assertEqualsCanonicalizing(['Desk lamp', 'Café & Crème lamp'], $cards->names());
+        foreach ($cards->names() as $name) {
+            self::assertSame('$10.00', $cards->price($name), $name);
+            self::assertNotSame('', $cards->picture($name), $name . ' has no picture');
+        }
+        self::assertStringContainsString('/desk-lamp-', $cards->link('Desk lamp'));
+        // What the layout of the theme tells the card to print.
+        self::assertStringContainsString('data-sku="m1246-', $cards->markup('Desk lamp'));
+        $cards->assertNothingDead();
+    }
+
+    /**
+     * @magentoDataFixture Magento/Swatches/_files/configurable_product_visual_swatch_attribute.php
+     */
+    public function testAConfigurableProductHasNoSwatches(): void
+    {
+        $cards = $this->cardsFor(
+            Shoppers::GUEST,
+            $this->addPanel('M1251 Configurable', $this->widget($this->idOf('configurable')))
+        );
+
+        self::assertSame(['Configurable Product'], $cards->names());
+        self::assertSame('$150.00', $cards->price('Configurable Product'));
+        self::assertStringNotContainsString('option 1', strtolower($cards->markup('Configurable Product')));
+        $cards->assertNothingDead();
+    }
+
+    /**
+     * @magentoDataFixture Magento/Bundle/_files/product.php
+     */
+    public function testABundleLinksToItsPageWithoutAConfigureButton(): void
+    {
+        $cards = $this->cardsFor(
+            Shoppers::GUEST,
+            $this->addPanel('M1251 Bundle', $this->widget($this->idOf('bundle-product')))
+        );
+
+        self::assertSame(['Bundle Product'], $cards->names());
+        self::assertNotSame('no price', $cards->price('Bundle Product'));
+        self::assertStringContainsString('/bundle-product', $cards->link('Bundle Product'));
+        $text = $cards->text('Bundle Product');
+        self::assertStringNotContainsString('Configure', $text);
+        self::assertStringContainsString('The price depends on the options', $text, 'the note for screen readers');
+        $cards->assertNothingDead();
+    }
+
+    public function testAProductOutOfStockSaysSo(): void
+    {
+        $this->objectManager->get(MutableScopeConfigInterface::class)
+            ->setValue('cataloginventory/options/show_out_of_stock', '1');
+        [$sold, $desk] = $this->addProducts('Sold lamp', 'Desk lamp');
+        RestrictedMenu::asAdmin(fn () => $this->objectManager->create(Product::class)->setStoreId(0)->load($sold)
+            ->setStockData(['use_config_manage_stock' => 0, 'manage_stock' => 1, 'is_in_stock' => 0, 'qty' => 0])
+            ->save());
+
+        $cards = $this->cardsFor(Shoppers::GUEST, $this->addPanel('M1251 Stock', $this->widget($sold, $desk)));
+
+        self::assertStringContainsString('Out of stock', $cards->text('Sold lamp'));
+        self::assertStringNotContainsString('Out of stock', $cards->text('Desk lamp'), 'control');
+        $cards->assertNothingDead();
+    }
+
+    public function testThePageBuilderCarouselHasItsProducts(): void
+    {
+        $ids = $this->addProducts('Desk lamp', 'Floor lamp');
+        $carousel = str_replace(self::GRID, self::CAROUSEL, ProductWidget::directive($ids));
+        self::assertStringContainsString(self::CAROUSEL, $carousel, 'control: the widget has another template');
+        $categoryId = $this->addPanel('M1251 Carousel', $this->addBlock($carousel));
+
+        $html = $this->blocksFor(Shoppers::GUEST, $categoryId)[$categoryId];
+
+        self::assertStringContainsString('data-track', $html, 'nothing to scroll the products in');
+        $cards = new HyvaCards($html);
+        self::assertEqualsCanonicalizing(['Desk lamp', 'Floor lamp'], $cards->names());
+        $cards->assertNothingDead();
+    }
+
+    /** Hyvä's own slider, which a merchant puts into a block by its template. It asks the layout for the card itself. */
+    public function testHyvasProductSliderHasItsProducts(): void
+    {
+        $ids = $this->addProducts('Desk lamp', 'Floor lamp', 'Another lamp');
+        $skus = array_map(
+            fn (int $id): string => $this->objectManager->create(Product::class)->load($id)->getSku(),
+            array_slice($ids, 0, 2)
+        );
+        $slider = sprintf(
+            '{{block class="Magento\Framework\View\Element\Template" title="Lamps" product_skus="%s"'
+                . ' template="Magento_Catalog::product/slider/product-slider.phtml"}}',
+            implode(',', $skus)
+        );
+        $categoryId = $this->addPanel('M1251 Slider', $this->addBlock($slider));
+
+        $cards = $this->cardsFor(Shoppers::GUEST, $categoryId);
+
+        self::assertEqualsCanonicalizing(['Desk lamp', 'Floor lamp'], $cards->names());
+        self::assertSame('$10.00', $cards->price('Desk lamp'));
+        foreach ($cards->names() as $name) {
+            // The slider itself has buttons, which stay hidden without its script.
+            $card = new HyvaCards($cards->markup($name));
+            $card->assertNothingDead();
+        }
+    }
+
+    public function testSeveralPanelsInOneRequestHaveTheirProducts(): void
+    {
+        [$desk, $floor] = $this->addProducts('Desk lamp', 'Floor lamp');
+        $shared = $this->widget($desk);
+        $first = $this->addPanel('M1251 First', $shared);
+        $second = $this->addPanel('M1251 Second', $shared);
+        $other = $this->addPanel('M1251 Other', $this->widget($floor));
+
+        $names = array_map(
+            static fn (string $html): array => (new HyvaCards($html))->names(),
+            $this->blocksFor(Shoppers::GUEST, $first, $second, $other)
+        );
+
+        self::assertSame([$first => ['Desk lamp'], $second => ['Desk lamp'], $other => ['Floor lamp']], $names);
+    }
+
+    /**
+     * @return array<string, array{int[]}>
+     */
+    public static function orders(): array
+    {
+        return [
+            'trade first' => [[Shoppers::TRADE, Shoppers::GUEST, Shoppers::RETAIL, Shoppers::TRADE]],
+            'guest first' => [[Shoppers::GUEST, Shoppers::RETAIL, Shoppers::TRADE, Shoppers::GUEST]],
+        ];
+    }
+
+    /**
+     * The lamp is $10.00, and $6.00 for trade customers. The card has a key of its own in the block cache.
+     *
+     * @param int[] $groups
+     */
+    #[DataProvider('orders')]
+    public function testEachCustomerGroupSeesItsOwnPrice(array $groups): void
+    {
+        [$lamp] = $this->addProducts('Desk lamp');
+        RestrictedMenu::asAdmin(fn () => $this->menu->setGroupPrice($lamp, Shoppers::TRADE, 6.0));
+        $categoryId = $this->addPanel('M1251 Trade price', $this->widget($lamp));
+
+        $expected = $shown = [];
+        foreach ($groups as $turn => $group) {
+            $who = 'request ' . $turn . ', group ' . $group;
+            $expected[$who] = $group === Shoppers::TRADE ? '$6.00' : '$10.00';
+            $shown[$who] = $this->cardsFor($group, $categoryId)->price('Desk lamp');
+        }
+
+        self::assertSame($expected, $shown);
+    }
+
+    /** Text, pictures and links need no product card: the panel does not load it. */
+    public function testABlockOfTextLoadsNoProductCard(): void
+    {
+        $text = $this->addPanel('M1251 Text', $this->addBlock('<p>New lamps: {{store url="lamps"}}</p>'));
+        [$lamp] = $this->addProducts('Desk lamp');
+        $widget = $this->addPanel('M1251 Lamp', $this->widget($lamp));
+
+        self::assertStringContainsString('New lamps', $this->blocksFor(Shoppers::GUEST, $text)[$text]);
+        self::assertFalse($this->hasProductCard(), 'loaded for a block of text');
+
+        $this->blocksFor(Shoppers::GUEST, $widget);
+        self::assertTrue($this->hasProductCard(), 'control: not loaded for a widget either');
+    }
+
+    /** One installation can have store views with Hyvä and with Luma. */
+    public function testAStoreViewWithLumaKeepsLumasProducts(): void
+    {
+        ThemeOfTheStore::set(ThemeOfTheStore::LUMA);
+        [$lamp] = $this->addProducts('Desk lamp');
+        $categoryId = $this->addPanel('M1251 Luma', $this->widget($lamp));
+
+        $html = $this->blocksFor(Shoppers::GUEST, $categoryId)[$categoryId];
+
+        self::assertStringContainsString('Desk lamp', $html);
+        self::assertStringContainsString('<li class="product-item', $html);
+        self::assertStringContainsString('action tocart primary', $html, 'Luma\'s button is gone');
+        self::assertSame([], (new HyvaCards($html))->names(), 'control: these are no cards of Hyvä');
+        self::assertFalse($this->hasProductCard(), 'the card of Hyvä was loaded');
+    }
+
+    /**
+     * Products at $10.00 that everybody sees.
+     *
+     * @return int[]
+     */
+    private function addProducts(string ...$names): array
+    {
+        $this->menu->create(true, false);
+
+        return RestrictedMenu::asAdmin(fn (): array => array_map(
+            fn (string $name): int => $this->menu->addProduct($name, $this->menu->id(RestrictedMenu::OPEN)),
+            $names
+        ));
+    }
+
+    /** @return int the id of a block with Magento's "Catalog Products List" */
+    private function widget(int ...$productIds): int
+    {
+        return $this->addBlock(ProductWidget::directive($productIds));
+    }
+
+    private function idOf(string $sku): int
+    {
+        return (int) $this->objectManager->get(ProductRepositoryInterface::class)->get($sku)->getId();
+    }
+
+    private function hasProductCard(): bool
+    {
+        return (bool) $this->objectManager->get(LayoutInterface::class)->getBlock('product_list_item');
+    }
+}
