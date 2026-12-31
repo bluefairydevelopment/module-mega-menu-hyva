@@ -2727,19 +2727,41 @@ test('@M2MAP-1252 an item keeps its button when its panel has something, or did 
     }
 });
 
-// What the browser makes of a CMS block once the menu has cleaned it: its text, and its elements. A box is one of Page
-// Builder's or a plain one; what else a selector would not take is not.
-function blockOf(content, { text = '', others = [], css = '' } = {}) {
-    const one = (isBox, dataset = {}, style = '') => ({
+// An element of a CMS block, as the browser has it after the menu has cleaned the block. The tag stands for what a
+// selector would say of it.
+function piece(tag, settings = {}, parentElement = null) {
+    const { dataset = {}, style = '', id = '', classes = '', isPageBuilders = false } = settings;
+    const written = {};
+    return {
         ...element({}),
+        tag,
         dataset,
+        id,
+        parentElement,
+        classList: classes.split(' ').filter(Boolean),
         getAttribute: () => style,
-        matches: () => isBox
-    });
+        setAttribute: (name, value) => {
+            written[name] = value;
+        },
+        hasAttribute: (name) => name in written,
+        matches: (selector) => {
+            if (selector.includes('[data-element]')) {
+                return isPageBuilders;
+            }
+            return new RegExp(`[(, ]${tag}[,)]`).test(selector.split(':not(')[0]);
+        }
+    };
+}
+
+const TAKEN_OUT = 'script, iframe, frame, object, embed, svg, math';
+
+// What the browser makes of a CMS block: its text, its elements, and what the menu takes out of them.
+function blockOf(content, { text = '', others = [], css = '', takenOut = [] } = {}) {
     const sheet = { ...element({}), textContent: css, hasAttribute: () => true };
+    const row = piece('div', { isPageBuilders: true, dataset: { contentType: 'row', backgroundImages: '{}' } });
     const body = element(
         {},
-        { style: css ? [sheet] : [], '*': [one(true), one(true, { backgroundImages: '{}' }), ...others.map((o) => one(...o))] }
+        { style: css ? [sheet] : [], [TAKEN_OUT]: takenOut, '*': [row, piece('p'), ...others] }
     );
     body.textContent = text;
     browser.parsed = body;
@@ -2747,36 +2769,88 @@ function blockOf(content, { text = '', others = [], css = '' } = {}) {
     return { columns: [], featured: { type: 'cms_block', cms_block_content: content } };
 }
 
+/** What the shopper has of an item whose panel arrives with this block: a link, or the button and its panel. */
+function afterBlock(content, rest, mapLibrary = '') {
+    const { r, link, button, wrapper, shown, arrives } = leaf(blockOf(content, rest));
+    r.mapLibrary = mapLibrary;
+    arrives();
+    if (shown.length === 1) {
+        assert.deepEqual(shown, [link]);
+        return 'a link';
+    }
+    assert.deepEqual(shown, [button, wrapper]);
+    return 'a panel';
+}
+
 const PLAYER = '<div data-content-type="video"><iframe src="https://www.youtube.com/embed/a"></iframe></div>';
 
 test('@M2MAP-1252 a block with nothing but what the menu takes out makes the item a link', () => {
     for (const content of [PLAYER, '<svg><path d="M0 0"/></svg>', '<SCRIPT>a()</SCRIPT>']) {
-        const { link, shown, arrives } = leaf(blockOf(content, { text: ' \n' }));
-        arrives();
-        assert.deepEqual(shown, [link], content);
+        assert.equal(afterBlock(content, { text: ' \n' }), 'a link', content);
     }
 });
 
 test('@M2MAP-1252 a block that has something beside it keeps the button', () => {
     const cases = {
         'a text': { text: 'Our lamps' },
-        'a picture': { others: [[false]] },
-        'a background picture': { others: [[true, { backgroundImages: '{\\"desktop_image\\":\\"/a.jpg\\"}' }]] },
-        'a background video': { others: [[true, { videoSrc: '/a.mp4' }]] },
-        'a picture in a style': { others: [[true, {}, 'background: url(/a.jpg)']] },
+        'a picture': { others: [piece('img')] },
+        'a field': { others: [piece('input')] },
+        'an element of the browser with a script': { others: [piece('store-finder')] },
+        'a background picture': {
+            others: [piece('div', { dataset: { backgroundImages: '{\\"desktop_image\\":\\"/a.jpg\\"}' } })]
+        },
+        'a background video': { others: [piece('div', { dataset: { videoSrc: '/a.mp4' } })] },
+        'a picture in a style': { others: [piece('div', { style: 'background: url(/a.jpg)' })] },
         "a picture in Page Builder's rule": { css: '#html-body [data-pb-style=A1]{background-image:url(/a.jpg)}' }
     };
     for (const [name, rest] of Object.entries(cases)) {
-        const { button, wrapper, shown, arrives } = leaf(blockOf(PLAYER, rest));
-        arrives();
-        assert.deepEqual(shown, [button, wrapper], name);
+        assert.equal(afterBlock(PLAYER, rest), 'a panel', name);
     }
 });
 
+test('@M2MAP-1252 a box of the merchant is empty when all that it held was taken out', () => {
+    const box = piece('section', { classes: 'video-container', id: 'film' });
+    const inner = piece('div', { classes: 'ratio' }, box);
+    const rest = { others: [box, inner], takenOut: [piece('iframe', {}, inner)] };
+    assert.equal(afterBlock(PLAYER, rest), 'a link');
+
+    const other = piece('div', { classes: 'promo-tile' });
+    assert.equal(afterBlock(PLAYER, { ...rest, others: [box, inner, other] }), 'a panel', 'one that was empty before');
+});
+
+test('@M2MAP-1252 a name by which a style can fill an empty box counts as it does on the server', () => {
+    const products = { dataset: { contentType: 'products' }, isPageBuilders: true, classes: 'spring' };
+    const cases = [
+        ['a panel', 'a class', piece('div', { classes: 'hero' })],
+        ['a panel', 'a class on a link', piece('a', { classes: 'promo-tile' })],
+        ['a panel', 'an id', piece('div', { id: 'feed' })],
+        ['a panel', 'a class on a row', piece('div', { isPageBuilders: true, classes: 'pagebuilder-column spring' })],
+        ['a link', "Page Builder's own class", piece('div', { isPageBuilders: true, classes: 'pagebuilder-column' })],
+        ['a link', "Page Builder's own id", piece('div', { isPageBuilders: true, id: 'A1' })],
+        ['a link', 'a list without products', piece('div', products)],
+        ['a link', "Magento's box round a block", piece('div', { classes: 'widget block block-static-block' })],
+        ['a link', 'a line', piece('hr', { classes: 'line' })],
+        ['a link', 'elements without a name', piece('h2')]
+    ];
+    for (const [expected, name, one] of cases) {
+        assert.equal(afterBlock(PLAYER, { others: [one] }), expected, name);
+    }
+});
+
+test('@M2MAP-1252 a map without a place, or in a store without a key, is nothing to open a panel for', () => {
+    const content = '<div data-content-type="map" data-locations="..."></div>';
+    const map = (locations) => ({
+        others: [piece('div', { isPageBuilders: true, classes: 'spring', dataset: { contentType: 'map', locations } })]
+    });
+    const place = JSON.stringify([STORE]);
+    assert.equal(afterBlock(content, map(place), LIBRARY), 'a panel', 'control: a map that shows');
+    assert.equal(afterBlock(content, map(place)), 'a link', 'no key');
+    assert.equal(afterBlock(content, map('[]'), LIBRARY), 'a link', 'no place');
+    assert.equal(afterBlock(content, map('{'), LIBRARY), 'a link', 'nothing that can be read');
+});
+
 test('@M2MAP-1252 a block of which nothing is taken out is as the server says, and not read again', () => {
-    const { button, wrapper, shown, arrives } = leaf(blockOf('<div class="spring-banner"></div>'));
-    arrives();
-    assert.deepEqual(shown, [button, wrapper]);
+    assert.equal(afterBlock('<div class="spring-banner"></div>', { others: [piece('div')] }), 'a panel');
     assert.equal(browser.given, undefined, 'the block was read');
 });
 
