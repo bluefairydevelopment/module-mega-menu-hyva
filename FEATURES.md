@@ -54,7 +54,7 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
 - A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
   list without products, only a player of YouTube or Vimeo, which a panel cannot show, or only a map in a store without a key for Google Maps. Until it
-  is opened for the first time on a page it is a button. The keyboard focus moves to the link
+  is opened for the first time on a page it is a button. The keyboard focus moves to the link. If the block of such a player or map has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
