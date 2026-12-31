@@ -28,12 +28,18 @@ const browser = {
     hasFocus: true,
     // What holds the keyboard focus.
     focused: null,
+    // What watches the size of an element: [element, what it calls]. One that no longer looks is gone.
+    observed: [],
+    // The sliders that Hyvä's class was asked for: [element, options].
+    sliders: [],
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
 afterEach(() => {
     browser.later = 0;
     browser.focused = null;
+    browser.observed = [];
+    browser.sliders = [];
 });
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
@@ -79,6 +85,8 @@ function loadComponents() {
                 return browser.focused;
             },
             hasFocus: () => browser.hasFocus,
+            createElement: (name) => part(name),
+            querySelector: (selector) => (selector === '[data-megamenu-slider-parts]' ? sliderParts() : null),
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -99,6 +107,27 @@ function loadComponents() {
             }
         },
         URL,
+        CustomEvent: class {
+            constructor(type, options) {
+                Object.assign(this, { type, ...options });
+            }
+        },
+        ResizeObserver: class {
+            constructor(run) {
+                this.run = run;
+            }
+            observe(watched) {
+                browser.observed.push([watched, this.run]);
+            }
+            disconnect() {
+                browser.observed = browser.observed.filter(([, run]) => run !== this.run);
+            }
+        },
+        SnapSlider: class {
+            constructor(...given) {
+                browser.sliders.push(given);
+            }
+        },
         setTimeout: (run, ms) => {
             lastTimer += 1;
             timers.set(lastTimer, { run, ms });
@@ -112,6 +141,40 @@ function loadComponents() {
     assert.equal(typeof onInit, 'function', 'nothing listens for alpine:init');
     onInit();
     return registered;
+}
+
+// An element that the script makes or fills.
+function part(name, attributes = {}, children = []) {
+    return {
+        name,
+        dataset: {},
+        id: '',
+        children,
+        listeners: {},
+        written: attributes,
+        setAttribute: (key, value) => {
+            attributes[key] = value;
+        },
+        removeAttribute: (key) => delete attributes[key],
+        append(...added) {
+            this.children = [...this.children, ...added];
+        },
+        addEventListener(type, run) {
+            this.listeners[type] = run;
+        },
+        focus() {
+            browser.focused = this;
+        },
+        querySelector: () => null
+    };
+}
+
+// What the server prints for a slider: a link to pass it over, then Hyvä's arrows with the place for dots.
+function sliderParts() {
+    const dots = part('dots', { 'data-init-pager': '' });
+    const arrows = part('arrows', {}, [dots]);
+    arrows.querySelector = (selector) => (selector === '[data-init-pager]' ? dots : null);
+    return { content: { cloneNode: () => ({ children: [part('skip'), arrows] }) } };
 }
 
 // Alpine merges a nested component's scope with its parents'; a prototype chain does the same
@@ -345,12 +408,12 @@ test('resizing and a picture that arrives place the open panel again, and only t
     const seen = [];
     it.placePanel = (el) => seen.push(el);
     it.$root.querySelector = () => 'panel-div';
-    const events = ['@resize.window', '@load.capture'];
+    const events = ['@resize.window', '@load.capture', '@megamenu-content-changed'];
     events.forEach((name) => it.eventListeners[name].call(it));
     assert.deepEqual(seen, []);
     it.open = true;
     events.forEach((name) => it.eventListeners[name].call(it));
-    assert.deepEqual(seen, ['panel-div', 'panel-div']);
+    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
 });
 
 test('scrolling places the open panel once for each picture the screen draws', () => {
@@ -1158,6 +1221,120 @@ test('a CMS block is cleaned for its own panel', () => {
     };
     assert.equal(cms.cmsBlockHtml(), 'clean');
     assert.deepEqual(asked, [['<p>Hi</p>', 9]]);
+});
+
+/** The panel component of a category with a CMS block. */
+const withCmsBlock = () => panelFor({ columns: [], featured: { type: 'cms_block', cms_block_content: '' } });
+
+test('a CMS block is set up once, when it is seen for the first time', () => {
+    const cms = withCmsBlock();
+    const done = [];
+    cms.setUpPageBuilder = (block) => done.push(block);
+    const block = { offsetWidth: 0 };
+    cms.$el = block;
+    cms.setUpCmsBlock();
+    const [[watched, sized]] = browser.observed;
+    assert.equal(watched, block);
+
+    sized();
+    assert.deepEqual(done, [], 'set up in a closed panel');
+    assert.equal(browser.observed.length, 1);
+    block.offsetWidth = 600;
+    sized();
+    assert.deepEqual(done, [block]);
+    assert.deepEqual(browser.observed, [], 'it is still watched');
+});
+
+test('the sliders and the buttons of the same size of a block are set up, then the panel is placed again', () => {
+    const cms = withCmsBlock();
+    const done = [];
+    cms.equalizeButtons = (buttons) => done.push(buttons);
+    cms.setUpSlider = (slider, id) => done.push([slider, id]);
+    const found = {
+        '[data-content-type="buttons"][data-same-width="true"]': ['buttons'],
+        '[data-content-type="slider"]': ['first', 'second']
+    };
+    cms.setUpPageBuilder({
+        querySelectorAll: (selector) => found[selector],
+        dispatchEvent: ({ type, bubbles }) => done.push([type, bubbles])
+    });
+    assert.deepEqual(done, [
+        'buttons',
+        ['first', 'megamenu-slider-9-1'],
+        ['second', 'megamenu-slider-9-2'],
+        ['megamenu-content-changed', true]
+    ]);
+});
+
+test('buttons of the same size get the width of the widest', () => {
+    const links = [80, 190, 120].map((offsetWidth) => ({ offsetWidth, style: {} }));
+    withCmsBlock().equalizeButtons({ querySelectorAll: () => links });
+    assert.deepEqual(
+        links.map(({ style }) => style.minWidth),
+        ['190px', '190px', '190px']
+    );
+});
+
+/** A slider with two slides, as Page Builder stores it, after the menu has set it up. */
+function sliderWith(dataset, id = '') {
+    const slides = [part('slide'), part('slide')];
+    const slider = Object.assign(part('slider', {}, slides), { id, dataset });
+    // As in a browser, a slide leaves the slider for the track.
+    slider.append = function (...added) {
+        const moved = added.flatMap(({ children }) => children);
+        this.children = [...this.children.filter((child) => !moved.includes(child)), ...added];
+    };
+    withCmsBlock().setUpSlider(slider, 'megamenu-slider-9-1');
+    const [skip, track, end, arrows] = slider.children;
+    return { slider, slides, skip, track, end, arrows };
+}
+
+test('a slider gets its track, a link to pass it over, and the arrows and dots of the theme', () => {
+    const { slider, slides, skip, track, end, arrows } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    assert.deepEqual(
+        slider.children.map(({ name }) => name),
+        ['skip', 'div', 'span', 'arrows']
+    );
+    assert.deepEqual(track.children, slides);
+    assert.equal(track.className, 'snap-track');
+    assert.equal(track.dataset.track, '');
+    assert.equal(slider.id, 'megamenu-slider-9-1');
+    assert.equal(end.id, 'megamenu-slider-9-1-end');
+    assert.deepEqual(arrows.children[0].written, { 'data-pager': '' });
+    assert.equal(browser.sliders.length, 1);
+    assert.equal(browser.sliders[0][0], slider);
+    assert.deepEqual({ ...browser.sliders[0][1] }, { autoPager: true, groupPager: true });
+
+    let isStopped = false;
+    assert.equal(skip.written.href, '#megamenu-slider-9-1-end');
+    skip.listeners.click({
+        preventDefault: () => {
+            isStopped = true;
+        }
+    });
+    assert.equal(isStopped, true, 'the link changes the address of the page');
+    assert.equal(browser.focused, end);
+});
+
+test('a slider without arrows or dots gets none, and one with an id keeps it', () => {
+    const { slider, end, arrows } = sliderWith({ showArrows: 'false', showDots: 'true' }, 'autumn');
+    assert.equal(arrows, undefined);
+    assert.equal(slider.id, 'autumn');
+    assert.equal(end.id, 'autumn-end');
+    assert.equal(browser.sliders[0][1].autoPager, true);
+
+    const plain = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.deepEqual(plain.arrows.children[0].written, { 'data-init-pager': '' });
+    assert.equal(browser.sliders[1][1].autoPager, false);
+});
+
+test('the server prints the parts of a slider once, with the arrows of the theme', () => {
+    const [, parts, ...others] = html.split('<template data-megamenu-slider-parts>');
+    assert.ok(parts, 'the parts are not in the menu');
+    assert.equal(others.length, 0);
+    const inside = parts.split('</template>')[0];
+    assert.match(inside, /^\s*<a\b/);
+    assert.ok(inside.includes("getBlockHtml('pagebuilder.carousel.nav')"));
 });
 
 test('featured kinds and the grid', () => {
