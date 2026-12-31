@@ -171,7 +171,9 @@ On hover over a category with mega menu enabled:
 7. **One toggle per item, with its chevron**: An item with a panel or child links is a single button - its name and a chevron
    (pointing down when closed, turned up when open) - that opens the panel with Enter, Space or a click, and fetches its content
    if hovering has not. The panel's first link is **See all <Category>**, to the category page, as on mobile.
-   Items without a panel (CMS pages, custom links, childless categories) stay plain links.
+   Items without a panel (CMS pages, custom links, childless categories) stay plain links. A category without subcategories
+   whose panel arrives with nothing in it, such as a product list without products, becomes a plain link then; the keyboard
+   focus moves to it. A panel that did not arrive changes nothing: the button stays.
 
 ### Mobile Behavior
 
