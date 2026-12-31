@@ -37,6 +37,8 @@ const browser = {
     scripts: [],
     // The places whose changes are watched: [node, options, what runs then].
     changes: [],
+    // The maps in the panels of the page, for the menu to take away.
+    maps: [],
     // Whether the shopper has a pointer that can rest on an element, as a mouse can.
     canHover: true,
     // Whether the theme has that class, and how many elements its arrows' template has side by side.
@@ -54,7 +56,10 @@ afterEach(() => {
     browser.arrows = 1;
     browser.scripts = [];
     browser.changes = [];
+    browser.maps = [];
     browser.canHover = true;
+    delete browser.window.google;
+    delete browser.window.gm_authFailure;
     delete browser.window.jarallax;
     delete browser.window.VideoWorker;
     timers.clear();
@@ -117,6 +122,10 @@ function loadComponents() {
             },
             head: { append: (script) => browser.scripts.push(script) },
             querySelector: (selector) => (selector === '[data-megamenu-slider-parts]' ? sliderParts() : null),
+            querySelectorAll: (selector) => {
+                assert.equal(selector, '.megamenu-cms-block [data-content-type=map]');
+                return browser.maps;
+            },
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -1363,6 +1372,8 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
     const done = [];
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
+    cms.setUpFilms = () => done.push('films');
+    cms.setUpMaps = () => done.push('maps');
     cms.setUpVideos = () => done.push('videos');
     cms.setUpHover = (place) => done.push(place);
     cms.showPicture = (place) => done.push(place);
@@ -1383,6 +1394,8 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         'a banner',
         'a slide',
         'a picture',
+        'films',
+        'maps',
         'videos',
         ['megamenu-content-changed', true]
     ]);
@@ -2029,6 +2042,417 @@ test('the videos go when Alpine takes the content of the panel away', async () =
     await settled();
     assert.equal(waiting.given, undefined);
     withCmsBlock().destroy();
+});
+
+/** A video file as the browser has it, with these attributes. It plays when it is told to, unless it is refused. */
+function film(attributes) {
+    const values = new Map(Object.entries(attributes));
+    return {
+        ...part('video'),
+        told: [],
+        paused: true,
+        ended: false,
+        readyState: 4,
+        muted: true,
+        played: { length: 0 },
+        get autoplay() {
+            return values.has('autoplay');
+        },
+        get attributes() {
+            return [...values].map(([name, value]) => ({ name, value }));
+        },
+        getAttribute: (name) => values.get(name) ?? null,
+        hasAttribute: (name) => values.has(name),
+        setAttribute: (name, value) => values.set(name, value),
+        removeAttribute: (name) => values.delete(name),
+        written: () => Object.fromEntries(values),
+        load() {
+            this.told.push('load');
+        },
+        play() {
+            this.told.push('play');
+            this.paused = false;
+            return this.isRefused ? Promise.reject(new Error('refused')) : Promise.resolve();
+        },
+        pause() {
+            this.told.push('pause');
+            this.paused = true;
+        }
+    };
+}
+
+const FILM_PARTS = 'video, audio, video source, audio source, track';
+
+test('a video file is held back in the HTML of a block, with its picture and its own start', () => {
+    const video = film({
+        src: '/a.webm',
+        poster: '/a.png',
+        autoplay: '',
+        controls: '',
+        'data-megamenu-src': '/b.webm'
+    });
+    const source = film({ src: '/c.webm', type: 'video/webm' });
+    const typed = film({ 'data-megamenu-src': '/d.webm' });
+    browser.parsed = element({}, { [FILM_PARTS]: [video, source, typed] });
+    root().sanitizeCmsHtml('<video></video>', 9);
+    assert.deepEqual(video.written(), {
+        controls: '',
+        'data-megamenu-src': '/a.webm',
+        'data-megamenu-poster': '/a.png',
+        'data-megamenu-autoplay': ''
+    });
+    assert.deepEqual(source.written(), { type: 'video/webm', 'data-megamenu-src': '/c.webm' });
+    assert.deepEqual(typed.written(), {}, 'a name of ours that an editor typed is taken for our own');
+});
+
+/** The video files of a block in a panel that has just opened, and the panel's own component. */
+function filmsOf(films, parts = films) {
+    const cms = withCmsBlock();
+    const sent = [];
+    const block = {
+        offsetWidth: 600,
+        querySelectorAll: (selector) => ({ 'video, audio': films, [FILM_PARTS]: parts })[selector],
+        dispatchEvent: ({ type, bubbles }) => sent.push([type, bubbles])
+    };
+    cms.setUpFilms(block);
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        browser.observed.forEach(([, run]) => run());
+    };
+    change(600);
+    return { cms, block, sent, open: () => change(600), close: () => change(0) };
+}
+
+test('a video file loads in the open panel, and stops when the panel closes', () => {
+    const started = film({ 'data-megamenu-src': '/a.webm', 'data-megamenu-poster': '/a.png' });
+    const own = film({ 'data-megamenu-autoplay': '' });
+    const source = film({ 'data-megamenu-src': '/b.webm' });
+    const { cms, sent, open, close } = filmsOf([started, own], [started, own, source]);
+    assert.deepEqual(started.written(), { src: '/a.webm', poster: '/a.png' });
+    assert.deepEqual(own.written(), { autoplay: '' });
+    assert.deepEqual(source.written(), { src: '/b.webm' });
+    assert.deepEqual([started.told, own.told], [[], ['load']], 'the address of a <source> alone loads nothing');
+    started.listeners.loadedmetadata();
+    assert.deepEqual(sent, [['megamenu-content-changed', true]], 'the panel is not placed again');
+
+    started.paused = false;
+    own.paused = false;
+    close();
+    assert.deepEqual([started.told, own.told], [['pause'], ['load', 'pause']]);
+    open();
+    assert.deepEqual(started.told, ['pause'], 'a video that the shopper started goes on by itself');
+    assert.deepEqual(own.told, ['load', 'pause', 'play'], 'a video that plays by itself does not go on');
+
+    cms.destroy();
+    assert.equal(started.told.at(-1), 'pause');
+    assert.equal(own.told.at(-1), 'pause', 'a video plays on when its content has gone');
+    assert.deepEqual(browser.observed, []);
+});
+
+test('of the videos that play by themselves only one that still would goes on', async () => {
+    const autoplay = { 'data-megamenu-autoplay': '' };
+    const cases = {
+        'stopped by the shopper': [{ played: { length: 1 } }, false],
+        'at its end': [{ ended: true, paused: false }, false],
+        'refused, with sound': [{ muted: false }, false],
+        'not loaded yet': [{ readyState: 0 }, true],
+        'not in view yet': [{}, true],
+        'refused again': [{ paused: false, isRefused: true }, true]
+    };
+    for (const [name, [state, goesOn]] of Object.entries(cases)) {
+        const video = Object.assign(film(autoplay), state);
+        const { cms, open, close } = filmsOf([video]);
+        close();
+        open();
+        assert.equal(video.told.includes('play'), goesOn, name);
+        cms.destroy();
+    }
+    await settled();
+});
+
+test('a video file does not play in a closed panel', () => {
+    const video = film({ 'data-megamenu-src': '/a.webm' });
+    const { block, open, close } = filmsOf([video]);
+    video.paused = false;
+    video.listeners.play();
+    assert.deepEqual(video.told, [], 'control: a video plays in the open panel');
+    close();
+    video.told.length = 0;
+    video.listeners.play();
+    assert.deepEqual(video.told, ['pause']);
+
+    // Closed again before the browser has said that the panel has a size.
+    const early = film({ 'data-megamenu-autoplay': '' });
+    early.paused = false;
+    open();
+    block.offsetWidth = 0;
+    const other = filmsOf([]);
+    other.cms.setUpFilms({ ...block, querySelectorAll: () => [early] });
+    browser.observed.at(-1)[1]();
+    assert.equal(early.told.at(-1), 'pause');
+});
+
+test('a block without video files and maps is not watched for them', () => {
+    const cms = withCmsBlock();
+    const block = { offsetWidth: 600, querySelectorAll: () => [] };
+    cms.mapLibrary = LIBRARY;
+    cms.setUpFilms(block);
+    cms.setUpMaps(block);
+    assert.deepEqual(browser.observed, []);
+    wait(1000);
+    assert.deepEqual(browser.scripts, []);
+});
+
+const LIBRARY = 'https://maps.googleapis.com/maps/api/js?v=3.56&key=abc';
+
+/** Of Google's library what the menu uses. Everything it is asked for is written down. */
+function googleMaps() {
+    const made = { maps: [], markers: [], areas: [], texts: [] };
+    const classes = {
+        maps: {
+            Map: class {
+                constructor(place, options) {
+                    Object.assign(this, { place, options });
+                    made.maps.push(this);
+                }
+                fitBounds(area) {
+                    this.area = area.places;
+                }
+            },
+            InfoWindow: class {
+                setContent(content) {
+                    this.content = content;
+                }
+                open(map, marker) {
+                    made.texts.push([this.content, map, marker]);
+                }
+            }
+        },
+        marker: {
+            Marker: class {
+                constructor(options) {
+                    this.options = options;
+                    made.markers.push(this);
+                }
+                addListener(name, run) {
+                    assert.equal(name, 'click');
+                    this.click = run;
+                }
+            }
+        },
+        core: {
+            LatLngBounds: class {
+                places = [];
+                extend(place) {
+                    this.places.push(place);
+                }
+            }
+        }
+    };
+    return { made, google: { maps: { importLibrary: (name) => Promise.resolve(classes[name]) } } };
+}
+
+const SHOP = {
+    location_name: 'Our shop',
+    position: { latitude: '48.2', longitude: 16.37 },
+    comment: '<b>Ring twice</b>',
+    phone: '555 0100',
+    address: '12 River Road',
+    city: 'Austin',
+    state: 'Texas',
+    zipcode: '78701',
+    country: 'United States'
+};
+const STORE = { location_name: '', position: { latitude: 47, longitude: 15 } };
+
+/** An element for a map with these places. */
+const mapPlace = (locations, showControls = 'true') => ({
+    dataset: { locations: typeof locations === 'string' ? locations : JSON.stringify(locations), showControls },
+    style: {}
+});
+
+/** The maps of a block in a panel that has just opened, and the panel's own component. */
+function mapsOf(places, settings = {}) {
+    const cms = Object.assign(withCmsBlock(), { mapLibrary: LIBRARY, mapStyle: '', phoneLabel: 'Phone:' }, settings);
+    const block = { offsetWidth: 600, querySelectorAll: () => places };
+    cms.setUpMaps(block);
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        browser.observed.forEach(([, run]) => run());
+    };
+    change(600);
+    return { cms, open: () => change(600), close: () => change(0) };
+}
+
+/** Let the menu look again whether Google's library is there. */
+async function look() {
+    await settled();
+    wait(100);
+    await settled();
+}
+
+test('Google is asked for its library once, when a panel with a map has been open for a while', async () => {
+    const { made, google } = googleMaps();
+    const place = mapPlace([SHOP]);
+    const { open, close } = mapsOf([place]);
+    wait(399);
+    await settled();
+    close();
+    wait(1000);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a pointer that passes asks Google');
+
+    open();
+    wait(400);
+    await settled();
+    mapsOf([mapPlace([STORE])]);
+    wait(400);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [LIBRARY + '&loading=async']
+    );
+    assert.equal(made.maps.length, 0);
+    await browser.scripts[0].arrives('google', google);
+    await look();
+    assert.equal(made.maps.length, 2, 'not both panels have their map');
+    close();
+    open();
+    wait(1000);
+    await look();
+    assert.equal(made.maps.length, 2, 'a map is made twice');
+});
+
+test('a map shows its places as the merchant has set them', async () => {
+    const { made, google } = googleMaps();
+    browser.window.google = google;
+    const style = [{ featureType: 'water' }];
+    const [one, two] = [mapPlace([SHOP]), mapPlace([SHOP, STORE], 'false')];
+    mapsOf([one, two], { mapStyle: JSON.stringify(style) });
+    wait(400);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a library that is there is asked for again');
+
+    const [shop, store] = [
+        { lat: 48.2, lng: 16.37 },
+        { lat: 47, lng: 15 }
+    ];
+    const seen = ({ place, options, area }) => JSON.parse(JSON.stringify([two === place, options, area ?? null]));
+    const common = { zoom: 8, center: shop, scrollwheel: false, styles: style };
+    assert.deepEqual(made.maps.map(seen), [
+        [false, { ...common, disableDefaultUI: false, mapTypeControl: true }, null],
+        [true, { ...common, disableDefaultUI: true, mapTypeControl: false }, [shop, store]]
+    ]);
+    assert.deepEqual(
+        made.markers.map(({ options }) => options.title),
+        ['Our shop', 'Our shop', '']
+    );
+
+    made.markers[0].click();
+    const [[text, map, marker]] = made.texts;
+    assert.equal(map, made.maps[0]);
+    assert.equal(marker, made.markers[0]);
+    const lines = text.children.map(({ textContent }) => textContent);
+    assert.deepEqual(lines.slice(0, 4), ['Our shop', '<b>Ring twice</b>', 'Phone: 555 0100', '12 River Road']);
+    assert.deepEqual(lines.slice(4), ['Austin', 'Texas', '78701', 'United States']);
+    made.markers[2].click();
+    assert.deepEqual(made.texts[1][0].children, [], 'a place without a text has one');
+});
+
+test('a map that cannot show takes no room, and Google is not asked', async () => {
+    const nowhere = [{ position: { latitude: '', longitude: '' } }, { location_name: 'A' }, null];
+    const places = ['[]', '{', '7', '', nowhere].map((locations) => mapPlace(locations));
+    mapsOf(places);
+    const withoutKey = mapPlace([SHOP]);
+    mapsOf([withoutKey], { mapLibrary: '' });
+    wait(1000);
+    await settled();
+    for (const { style, dataset } of [...places, withoutKey]) {
+        assert.equal(style.display, 'none', dataset.locations);
+    }
+    assert.deepEqual(browser.scripts, []);
+    assert.deepEqual(browser.observed, []);
+});
+
+test('the library that the page itself has asked for is not loaded a second time', async () => {
+    const { made, google } = googleMaps();
+    const own = Object.assign(new EventTarget(), { src: LIBRARY + '&loading=async&callback=initGoogleMapsLibrary' });
+    browser.scripts = [own];
+    mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await look();
+    assert.deepEqual(browser.scripts, [own]);
+    // Another library of Google can have made this name.
+    browser.window.google = {};
+    await look();
+    assert.equal(made.maps.length, 0);
+    browser.window.google = google;
+    await look();
+    assert.equal(made.maps.length, 1);
+});
+
+test('a library that does not come is asked for again at the next opening', async () => {
+    const { made, google } = googleMaps();
+    const { open, close } = mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await settled();
+    await browser.scripts[0].fails();
+    assert.deepEqual(browser.scripts, []);
+    for (let time = 0; time < 110; time++) {
+        await look();
+    }
+    assert.equal(timers.size, 0, 'the menu waits for ever');
+    close();
+    open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+
+    // It comes when the panel is closed: a map that is made there has no size.
+    close();
+    await browser.scripts[0].arrives('google', google);
+    await look();
+    assert.equal(made.maps.length, 0);
+    open();
+    wait(400);
+    await settled();
+    assert.equal(made.maps.length, 1);
+});
+
+test('a map without a part of the library stays empty, without an error', async () => {
+    browser.window.google = { maps: { importLibrary: () => Promise.reject(new Error('no part')) } };
+    mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await settled();
+});
+
+test('the maps go when Google refuses the key, also those of the page that hears of it', async () => {
+    let told = 0;
+    browser.window.gm_authFailure = () => {
+        told += 1;
+    };
+    const place = mapPlace([SHOP]);
+    browser.maps = [place];
+    const { cms } = mapsOf([place]);
+    wait(400);
+    await settled();
+    browser.window.gm_authFailure();
+    assert.equal(told, 1);
+    assert.equal(place.style.display, 'none');
+    assert.equal(cms.mapLibrary, '', 'the next panel asks Google again');
+});
+
+test('the menu says where the library for maps is', () => {
+    const r = components.megaMenuDesktop();
+    r.$root = {
+        dataset: { mapLibrary: LIBRARY, mapStyle: '[]', phoneLabel: 'Phone:' },
+        querySelectorAll: () => []
+    };
+    r.init();
+    assert.deepEqual([r.mapLibrary, r.mapStyle, r.phoneLabel], [LIBRARY, '[]', 'Phone:']);
+    r.$root.dataset = {};
+    r.init();
+    assert.deepEqual([r.mapLibrary, r.mapStyle, r.phoneLabel], ['', '', '']);
 });
 
 test("the menu says where the theme's scripts for videos are, and loads none by itself", () => {
