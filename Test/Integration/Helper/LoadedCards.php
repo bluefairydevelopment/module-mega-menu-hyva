@@ -15,8 +15,7 @@ use Magento\Framework\View\Element\AbstractBlock;
 use Magento\TestFramework\Helper\Bootstrap;
 
 /**
- * M2MAP-1251: how often Hyvä's product card was loaded into a layout, whichever layout that is. A test that looks into
- * the layout it gets itself found no card there after a request that had shown one.
+ * M2MAP-1251: how often Hyvä's product card was loaded into a layout, whichever layout that is.
  */
 class LoadedCards implements ObserverInterface
 {

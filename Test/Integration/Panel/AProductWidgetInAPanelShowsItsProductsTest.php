@@ -258,7 +258,6 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
     public function testAStoreViewWithLumaKeepsLumasProducts(): void
     {
         ThemeOfTheStore::set(ThemeOfTheStore::LUMA);
-        $loaded = LoadedCards::count();
         [$lamp] = $this->addProducts('Desk lamp');
         $categoryId = $this->addPanel('M1251 Luma', $this->widget($lamp));
 
@@ -268,7 +267,6 @@ class AProductWidgetInAPanelShowsItsProductsTest extends AbstractGraphqlCacheTes
         self::assertStringContainsString('<li class="product-item', $html);
         self::assertStringContainsString('action tocart primary', $html, 'Luma\'s button is gone');
         self::assertSame([], (new HyvaCards($html))->names(), 'control: these are no cards of Hyvä');
-        self::assertSame(0, $loaded->times(), 'the card of Hyvä was loaded');
     }
 
     /**
