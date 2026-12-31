@@ -2753,16 +2753,17 @@ function piece(tag, settings = {}, parentElement = null) {
     };
 }
 
-const TAKEN_OUT = 'script, iframe, frame, object, embed, svg, math';
-
-// What the browser makes of a CMS block: its text, its elements, and what the menu takes out of them.
-function blockOf(content, { text = '', others = [], css = '', takenOut = [] } = {}) {
+// What the browser makes of a CMS block: its text, its elements, and what stands in them that a panel may not show.
+function blockOf(content, { text = '', others = [], css = '', unseen = [] } = {}) {
     const sheet = { ...element({}), textContent: css, hasAttribute: () => true };
     const row = piece('div', { isPageBuilders: true, dataset: { contentType: 'row', backgroundImages: '{}' } });
-    const body = element(
-        {},
-        { style: css ? [sheet] : [], [TAKEN_OUT]: takenOut, '*': [row, piece('p'), ...others] }
-    );
+    const body = element({});
+    body.querySelectorAll = (selector) => {
+        const found = { style: css ? [sheet] : [], '*': [row, piece('p'), ...others] };
+        const isMeant = (el) => el.matches(`:is(${selector})`)
+            || (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map');
+        return found[selector] ?? unseen.filter(isMeant);
+    };
     body.textContent = text;
     browser.parsed = body;
     browser.given = undefined;
@@ -2811,11 +2812,35 @@ test('@M2MAP-1252 a block that has something beside it keeps the button', () => 
 test('@M2MAP-1252 a box of the merchant is empty when all that it held was taken out', () => {
     const box = piece('section', { classes: 'video-container', id: 'film' });
     const inner = piece('div', { classes: 'ratio' }, box);
-    const rest = { others: [box, inner], takenOut: [piece('iframe', {}, inner)] };
+    const rest = { others: [box, inner], unseen: [piece('iframe', {}, inner)] };
     assert.equal(afterBlock(PLAYER, rest), 'a link');
 
     const other = piece('div', { classes: 'promo-tile' });
     assert.equal(afterBlock(PLAYER, { ...rest, others: [box, inner, other] }), 'a panel', 'one that was empty before');
+});
+
+test('@M2MAP-1252 a box with a class stays when it held a script or a drawing, as on the server', () => {
+    for (const tag of ['script', 'svg', 'math']) {
+        const holding = (settings) => {
+            const box = piece('div', { isPageBuilders: true, ...settings });
+            return { others: [box], unseen: [piece(tag, {}, box)] };
+        };
+        const content = `<div><${tag}></${tag}></div>`;
+        assert.equal(afterBlock(content, holding({ classes: 'pagebuilder-column spring' })), 'a panel', tag);
+        assert.equal(afterBlock(content, holding({})), 'a link', `control: ${tag} in a box without a class`);
+    }
+});
+
+test('@M2MAP-1252 a box with a class is empty when it held a map that cannot show', () => {
+    const content = '<div class="find-us"><div data-content-type="map" data-locations="..."></div></div>';
+    const dataset = { contentType: 'map', locations: JSON.stringify([STORE]) };
+    const inBox = () => {
+        const box = piece('div', { classes: 'find-us' });
+        const map = piece('div', { isPageBuilders: true, dataset }, box);
+        return { others: [box, map], unseen: [map] };
+    };
+    assert.equal(afterBlock(content, inBox()), 'a link');
+    assert.equal(afterBlock(content, inBox(), LIBRARY), 'a panel', 'control: a store with a key');
 });
 
 test('@M2MAP-1252 a name by which a style can fill an empty box counts as it does on the server', () => {
