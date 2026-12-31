@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace BlueFairy\MegaMenuHyva\Test\Integration\Cost;
 
+use BlueFairy\MegaMenu\Test\Integration\Helper\Configurables;
 use BlueFairy\MegaMenu\Test\Integration\Helper\ProductWidget;
 use BlueFairy\MegaMenu\Test\Integration\Helper\ReadCounter;
 use BlueFairy\MegaMenu\Test\Integration\Helper\RestrictedMenu;
@@ -40,9 +41,12 @@ class AProductInAPanelCostsLittleTest extends AbstractGraphqlCacheTest
         'catalogrule_product_price' => [1, 1],
     ];
 
+    private Configurables $configurables;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->configurables = new Configurables();
         $this->menu = new RestrictedMenu();
         $this->shoppers = new Shoppers();
         ThemeOfTheStore::set(ThemeOfTheStore::HYVA);
@@ -51,6 +55,7 @@ class AProductInAPanelCostsLittleTest extends AbstractGraphqlCacheTest
     protected function tearDown(): void
     {
         try {
+            $this->configurables->delete();
             $this->deleteWhatIsCommitted();
         } finally {
             parent::tearDown();
@@ -59,7 +64,49 @@ class AProductInAPanelCostsLittleTest extends AbstractGraphqlCacheTest
 
     public function testSixProductsAskForPricesAndRatingsNoMoreOftenThanTwo(): void
     {
-        $panels = $this->panelsOf(2, 4, 6);
+        [$queries, $asked] = $this->measure('products', $this->panelsOf(2, 4, 6));
+
+        foreach (self::TABLES as $table => [$two, $six]) {
+            self::assertSame([2 => $two, 4 => $six, 6 => $six], $asked[$table], 'queries of ' . $table);
+        }
+        self::assertSame(
+            $queries[4] - $queries[2],
+            $queries[6] - $queries[4],
+            'two products more must always cost the same: ' . json_encode($queries)
+        );
+    }
+
+    /**
+     * Magento reads the variants of a configurable product for each such product, so it costs more than another
+     * one, but always the same. The widget finds them by the SKUs of variants that are not visible by themselves.
+     */
+    public function testEachConfigurableProductMoreCostsTheSame(): void
+    {
+        $variants = array_map(fn (int $number): int => $this->configurables->add('M1251 Set ' . $number), range(1, 4));
+        $panels = [];
+        foreach ([2, 3, 4] as $number) {
+            $widget = $this->addBlock(ProductWidget::directive(array_slice($variants, 0, $number)));
+            $panels[$number] = $this->addPanel('M1251 Sets ' . $number, $widget);
+        }
+
+        [$queries, $asked] = $this->measure('configurable products', $panels);
+
+        self::assertSame([2 => 0, 3 => 0, 4 => 0], $asked['review_entity_summary'], 'queries of the ratings');
+        self::assertSame(
+            $queries[3] - $queries[2],
+            $queries[4] - $queries[3],
+            'one configurable product more must always cost the same: ' . json_encode($queries)
+        );
+    }
+
+    /**
+     * @param string $what the kind of the products, for the report
+     * @param array<int, int> $panels the number of products => the category whose panel has a widget with them
+     * @return array{array<int, int>, array<string, array<int, int>>} for each number of products: all
+     *     queries, and those of each table
+     */
+    private function measure(string $what, array $panels): array
+    {
         // What Magento reads once in a process is read here, and 2.4.9 reads one thing more in the second round.
         foreach (['first', 'second'] as $round) {
             foreach ($panels as $products => $categoryId) {
@@ -73,7 +120,7 @@ class AProductInAPanelCostsLittleTest extends AbstractGraphqlCacheTest
             $counts = ReadCounter::during(function () use ($categoryId, &$names): void {
                 $names = $this->cardsFor(Shoppers::GUEST, $categoryId)->names();
             });
-            ReadCounter::report('panel with a widget of ' . $products . ' products on Hyva', $counts);
+            ReadCounter::report('panel with a widget of ' . $products . ' ' . $what . ' on Hyva', $counts);
             self::assertCount($products, $names);
             $queries[$products] = $counts['queries'];
             foreach (array_keys(self::TABLES) as $table) {
@@ -83,14 +130,7 @@ class AProductInAPanelCostsLittleTest extends AbstractGraphqlCacheTest
             }
         }
 
-        foreach (self::TABLES as $table => [$two, $six]) {
-            self::assertSame([2 => $two, 4 => $six, 6 => $six], $asked[$table], 'queries of ' . $table);
-        }
-        self::assertSame(
-            $queries[4] - $queries[2],
-            $queries[6] - $queries[4],
-            'two products more must always cost the same: ' . json_encode($queries)
-        );
+        return [$queries, $asked];
     }
 
     /**
