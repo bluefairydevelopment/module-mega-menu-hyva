@@ -1365,7 +1365,9 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
     cms.setUpVideos = () => done.push('videos');
     cms.setUpHover = (place) => done.push(place);
+    cms.showPicture = (place) => done.push(place);
     const found = {
+        '[data-background-images]': ['a picture'],
         '[data-content-type=banner], [data-content-type=slide]': ['a banner', 'a slide'],
         '[data-content-type=buttons][data-same-width=true]': ['buttons'],
         '[data-content-type=slider]': ['first', 'second']
@@ -1380,9 +1382,43 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         ['second', 'megamenu-slider-9-2'],
         'a banner',
         'a slide',
+        'a picture',
         'videos',
         ['megamenu-content-changed', true]
     ]);
+});
+
+/** The background picture that an element gets for this content of Page Builder's attribute. */
+function pictureFor(content) {
+    const place = { dataset: { backgroundImages: content }, style: {} };
+    withCmsBlock().showPicture(place);
+    return place.style.backgroundImage;
+}
+
+/** The same for these pictures, as Page Builder stores them: with a backslash before each quote and backslash. */
+const pictureOf = (images) => pictureFor(JSON.stringify(images).replace(/[\\"']/g, '\\$&'));
+
+test('an element has the background picture for the desktop that Page Builder stored', () => {
+    const [desktop, phone] = ['https://shop.example/media/tent one.png', 'https://shop.example/media/small.png'];
+    assert.equal(pictureOf({ desktop_image: desktop, mobile_image: phone }), `url("${desktop}")`);
+    assert.equal(pictureOf({ desktop_image: '/media/tent.png' }), 'url("/media/tent.png")');
+    assert.equal(pictureOf({ desktop_image: 'https://cdn.example/a.png' }), 'url("https://cdn.example/a.png")');
+    assert.equal(pictureOf({ mobile_image: phone }), undefined, 'the picture of the phone shows on the desktop');
+    assert.equal(pictureOf({}), undefined);
+});
+
+test('the address of a background picture cannot end the value, and one that is refused shows nothing', () => {
+    assert.equal(pictureOf({ desktop_image: '/a.png?b");c:d;"\'(' }), 'url("/a.png?b%22);c:d;%22\'(")');
+    const refused = ['javascript:alert(1)', '//cdn.example/a.png', 'a.png', '/a\\b.png', '/a\nb.png', '', 7, null];
+    for (const address of refused) {
+        assert.equal(pictureOf({ desktop_image: address }), undefined, String(address));
+    }
+});
+
+test('an attribute for background pictures that cannot be read leaves the element as it is', () => {
+    for (const content of ['', '{', 'null', '7', '[]', '{\\"desktop_image\\":\\"/a.png']) {
+        assert.equal(pictureFor(content), undefined, content);
+    }
 });
 
 /** A banner or a slide with these settings, a link, a button and an overlay, after the menu has set it up. */
