@@ -2352,9 +2352,21 @@ test('a map shows its places as the merchant has set them', async () => {
     const [[text, map, marker]] = made.texts;
     assert.equal(map, made.maps[0]);
     assert.equal(marker, made.markers[0]);
-    const lines = text.children.map(({ textContent }) => textContent);
-    assert.deepEqual(lines.slice(0, 4), ['Our shop', '<b>Ring twice</b>', 'Phone: 555 0100', '12 River Road']);
-    assert.deepEqual(lines.slice(4), ['Austin', 'Texas', '78701', 'United States']);
+    const [name, comment, phone, address, ...others] = text.children;
+    assert.deepEqual(others, []);
+    assert.deepEqual(
+        [name, comment, phone].map((line) => [line.textContent, line.className]),
+        [
+            ['Our shop', 'text-lg font-semibold'],
+            ['<b>Ring twice</b>', 'mt-2'],
+            ['Phone: 555 0100', 'mt-2']
+        ]
+    );
+    assert.equal(address.className, 'mt-2');
+    assert.deepEqual(
+        address.children.map(({ textContent }) => textContent),
+        ['12 River Road', 'Austin', 'Texas', '78701', 'United States']
+    );
     made.markers[2].click();
     assert.deepEqual(made.texts[1][0].children, [], 'a place without a text has one');
 });
@@ -2426,20 +2438,59 @@ test('a map without a part of the library stays empty, without an error', async 
     await settled();
 });
 
-test('the maps go when Google refuses the key, also those of the page that hears of it', async () => {
-    let told = 0;
+/** The menu of a store with a key for Google Maps. */
+function menuWithKey() {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: { mapLibrary: LIBRARY }, querySelectorAll: () => [] };
+    r.init();
+    return r;
+}
+
+test('no map has room once Google has refused the key, whoever asked for the library', () => {
+    const told = [];
+    browser.window.gm_authFailure = () => told.push('before');
+    const r = menuWithKey();
+    browser.window.gm_authFailure();
+    assert.deepEqual(told, ['before'], 'who listened before the menu is not told');
+    assert.equal(r.mapLibrary, '');
+
+    // The page sets its own function when its library has come, and may call the one that was there.
+    const other = menuWithKey();
+    const earlier = browser.window.gm_authFailure;
     browser.window.gm_authFailure = () => {
-        told += 1;
+        told.push('page');
+        earlier();
     };
     const place = mapPlace([SHOP]);
     browser.maps = [place];
-    const { cms } = mapsOf([place]);
+    assert.equal(other.mapLibrary, LIBRARY, 'control: the key is not refused yet');
+    browser.window.gm_authFailure();
+    assert.deepEqual(
+        told.filter((who) => who === 'page'),
+        ['page']
+    );
+    assert.equal(other.mapLibrary, '');
+    assert.equal(place.style.display, 'none');
+});
+
+test('a panel that waits for the library makes no map after the key was refused', async () => {
+    const { made, google } = googleMaps();
+    const { cms } = mapsOf([mapPlace([SHOP])]);
     wait(400);
     await settled();
-    browser.window.gm_authFailure();
-    assert.equal(told, 1);
-    assert.equal(place.style.display, 'none');
-    assert.equal(cms.mapLibrary, '', 'the next panel asks Google again');
+    cms.mapLibrary = '';
+    browser.window.google = google;
+    await look();
+    assert.equal(made.maps.length, 0);
+});
+
+test('in a store without a key the menu does not listen for Google', () => {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: {}, querySelectorAll: () => [] };
+    r.init();
+    assert.equal('gm_authFailure' in browser.window, false);
+    menuWithKey();
+    assert.equal('gm_authFailure' in browser.window, true, 'control');
 });
 
 test('the menu says where the library for maps is', () => {
