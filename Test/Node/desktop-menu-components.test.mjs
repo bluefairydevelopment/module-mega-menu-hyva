@@ -1132,7 +1132,11 @@ test('only a slider with products stands in rows; one with banners stays as it i
     assert.deepEqual(track.written(), { 'data-track': '', tabindex: '0' });
 
     const products = element(attributes, { ...inside, '.product-item': [element({ class: 'product-item' })] });
-    assert.deepEqual(cleaned(products), { id: 'lamps-panel-9', 'data-slider-type': 'generic', 'data-product-rows': '' });
+    assert.deepEqual(cleaned(products), {
+        id: 'lamps-panel-9',
+        'data-slider-type': 'generic',
+        'data-product-rows': ''
+    });
     assert.equal(next.isRemoved, true);
     assert.deepEqual(track.written(), { 'data-track': '' });
 });
