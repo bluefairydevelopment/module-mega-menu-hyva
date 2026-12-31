@@ -1191,10 +1191,11 @@ test('a product slider stands in rows, with ids of its panel', () => {
     root().showSliderInRows(slider, 42);
 
     assert.equal(next.isRemoved, true);
-    assert.deepEqual(
-        slider.written(),
-        { id: 'lamps-panel-42', 'data-slider-type': 'generic', 'data-product-rows': '' }
-    );
+    assert.deepEqual(slider.written(), {
+        id: 'lamps-panel-42',
+        'data-slider-type': 'generic',
+        'data-product-rows': ''
+    });
     assert.deepEqual(skip.written(), { href: '#lamps-slider-end-panel-42', class: 'sr-only' });
     assert.deepEqual(track.written(), { 'data-track': '' });
     assert.deepEqual(card.written(), { id: 'lamps-7-panel-42' });
