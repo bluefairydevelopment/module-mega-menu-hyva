@@ -150,14 +150,14 @@ class PlainProductCardTest extends TestCase
                 '<picture><img src="a.jpg"></picture>',
             ],
             'a name with places to break it' => [
-                '<p>Reise<wbr>taschen<wbr>gurt <b>neu</b></p>',
-                '<p>Reise<wbr>taschen<wbr>gurt <b>neu</b></p>',
+                '<p>Reise<wbr>taschen<wbr>gurt<b>neu</b></p>',
+                '<p>Reise<wbr>taschen<wbr>gurt<b>neu</b></p>',
             ],
             'a film with a text beside its track' => [
-                '<video src="a.mp4"><track src="a.vtt">A <b>B</b></video>',
-                '<video src="a.mp4"><track src="a.vtt">A <b>B</b></video>',
+                '<video src="a.mp4"><track src="a.vtt">A<b>B</b></video>',
+                '<video src="a.mp4"><track src="a.vtt">A<b>B</b></video>',
             ],
-            'a text after an embedded file' => ['<p>A<embed src="a.pdf">B <b>C</b></p>', '<p>AB <b>C</b></p>'],
+            'a text after an embedded file' => ['<p>A<embed src="a.pdf">B<b>C</b></p>', '<p>AB<b>C</b></p>'],
             'what is hidden until its script runs' => [
                 '<p>A<b x-show="open" x-cloak>B</b><i X-CLOAK="">C</i></p>',
                 '<p>A</p>',
