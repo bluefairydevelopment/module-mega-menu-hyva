@@ -11,6 +11,7 @@ use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
 use BlueFairy\MegaMenuHyva\ViewModel\CatalogPermissions\PageVersion;
 use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
 use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
+use BlueFairy\MegaMenuHyva\ViewModel\PageBuilderMaps;
 use Hyva\Theme\Model\ViewModelRegistry;
 use Hyva\Theme\ViewModel\HyvaCsp;
 use Hyva\Theme\ViewModel\LucideIcons;
@@ -82,6 +83,10 @@ try {
 /** @var PageVersion|null $pageVersion */
 $pageVersion = $menuSettings->hasPanelsPerCustomerGroup() ? $viewModels->require(PageVersion::class) : null;
 
+/** @var PageBuilderMaps $pageBuilderMaps */
+$pageBuilderMaps = $viewModels->require(PageBuilderMaps::class);
+$mapLibrary = $pageBuilderMaps->libraryUrl();
+
 $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 ?>
 <div
@@ -96,6 +101,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-video-script="<?=
         $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax-video.min.js'))
     ?>"
+    <?php if ($mapLibrary !== ''): ?>
+    data-map-library="<?= $escaper->escapeUrl($mapLibrary) ?>"
+    data-map-style="<?= $escaper->escapeHtmlAttr($pageBuilderMaps->style()) ?>"
+    data-phone-label="<?= $escaper->escapeHtmlAttr(__('Phone:')) ?>"
+    <?php endif; ?>
     <?php endif; ?>
     <?php if ($pageVersion !== null): ?>
     data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
@@ -500,13 +510,23 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
     // How long the pointer has to stay on an item: one that only crosses the bar opens and fetches nothing.
     const HOVER_DELAY_MS = 120;
-    // Starting a video makes the first contact with YouTube or Vimeo. A slow pointer on its way along the bar opens
-    // panels too, so a panel has to be open for this long.
-    const VIDEO_DELAY_MS = 400;
+    // Starting a video background or a map makes the first contact with YouTube, Vimeo or Google. A slow pointer on its
+    // way along the bar opens panels too, so a panel has to be open for this long.
+    const CONTACT_DELAY_MS = 400;
     // How long a slide has to be seen before its video starts: a jump to another slide scrolls past those between.
     const SLIDE_DELAY_MS = 250;
     // How long a script that the page itself has asked for may take before the menu asks for it, too.
     const SCRIPT_WAIT_MS = 3000;
+    // How long the menu waits for Google's library for maps, and how often it looks whether it is there.
+    const MAP_WAIT_MS = 10000;
+    const MAP_LOOK_MS = 100;
+    // Video and sound files, and the elements that name what belongs to one. What a browser would load or start by
+    // itself waits under another name until the panel is open.
+    const FILM_PARTS = 'video, audio, video source, audio source, track';
+    const HELD_ATTRIBUTES = ['autoplay', 'poster', 'src'];
+    const HELD = 'data-megamenu-';
+    // The readyState of a video that has enough to play: HAVE_FUTURE_DATA.
+    const CAN_PLAY = 3;
 
     function megaMenuDesktop() {
         // What the panel shows and no more: the query travels in the URL.
@@ -550,6 +570,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             graphqlPath: '',
             // Hyvä's two scripts for video backgrounds: that for all backgrounds, and what it needs for videos.
             videoScripts: [],
+            // Google's library for maps, empty without a key for it; the store's style for maps, as JSON.
+            mapLibrary: '',
+            mapStyle: '',
+            phoneLabel: '',
             loadingText: '',
             // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
             // login, a logout, the currency and the store view; the group is the one the page was made for.
@@ -563,6 +587,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
                 this.videoScripts = [this.$root.dataset.backgroundScript, this.$root.dataset.videoScript];
+                this.mapLibrary = this.$root.dataset.mapLibrary || '';
+                this.mapStyle = this.$root.dataset.mapStyle || '';
+                this.phoneLabel = this.$root.dataset.phoneLabel || '';
                 this.pageVersion = this.$root.dataset.pageVersion || '';
                 this.pageGroup = this.$root.dataset.customerGroup || '';
                 if (this.pageVersion && document.hasFocus()) {
@@ -699,6 +726,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                             el.removeAttribute(attr.name);
                         } else if (urlAttributes.includes(name) && badScheme(attr.value)) {
                             el.removeAttribute(attr.name);
+                        }
+                    });
+                });
+                root.querySelectorAll(FILM_PARTS).forEach(el => {
+                    HELD_ATTRIBUTES.forEach(name => {
+                        const value = el.getAttribute(name);
+                        el.removeAttribute(HELD + name);
+                        if (value !== null) {
+                            el.setAttribute(HELD + name, value);
+                            el.removeAttribute(name);
                         }
                     });
                 });
@@ -1074,16 +1111,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopPanel() {
         return {
             panel: null,
-            // Set while the block has videos: ends them.
-            endVideos: null,
+            // What ends the videos and maps of the block.
+            endings: [],
             init() {
                 this.panel = this.panelCache[this.panelItemId] || null;
             },
             // Alpine calls this when the content goes, for example because it is too old and is asked for again.
             destroy() {
-                if (this.endVideos) {
-                    this.endVideos();
-                }
+                this.endings.splice(0).forEach(end => end());
             },
             featuredType() {
                 return this.panel && this.panel.featured ? this.panel.featured.type : 'none';
@@ -1119,6 +1154,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 block.querySelectorAll('[data-content-type=banner], [data-content-type=slide]')
                     .forEach(place => this.setUpHover(place));
                 block.querySelectorAll('[data-background-images]').forEach(place => this.showPicture(place));
+                this.setUpFilms(block);
+                this.setUpMaps(block);
                 this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
             },
@@ -1296,6 +1333,196 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     }
                 }).observe(pager, { childList: true });
             },
+            // Calls changed(isShown) each time the panel of this block opens or closes, in whatever way, and gives what
+            // ends that.
+            watchPanel(block, wasShown, changed) {
+                let isShown = wasShown;
+                const observer = new ResizeObserver(() => {
+                    if ((block.offsetWidth > 0) !== isShown) {
+                        isShown = !isShown;
+                        changed(isShown);
+                    }
+                });
+                observer.observe(block);
+                return () => observer.disconnect();
+            },
+            // Video and sound files that the shopper can start, in Page Builder's element for a video or typed as HTML.
+            // They load now that the panel is open, and nothing of them plays in a closed one. One that plays by itself
+            // goes on at the next opening, any other stays where the shopper left it.
+            setUpFilms(block) {
+                const films = [...block.querySelectorAll('video, audio')];
+                if (films.length === 0) {
+                    return;
+                }
+                block.querySelectorAll(FILM_PARTS).forEach(el => {
+                    HELD_ATTRIBUTES.forEach(name => {
+                        const value = el.getAttribute(HELD + name);
+                        if (value !== null) {
+                            el.removeAttribute(HELD + name);
+                            el.setAttribute(name, value);
+                        }
+                    });
+                });
+                films.forEach(film => {
+                    // The keys for media of a keyboard reach a video in a closed panel, too.
+                    film.addEventListener('play', () => {
+                        if (block.offsetWidth === 0) {
+                            film.pause();
+                        }
+                    });
+                    // Now it has its size.
+                    film.addEventListener('loadedmetadata', () => {
+                        block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+                    });
+                    if (!film.hasAttribute('src')) {
+                        film.load();
+                    }
+                });
+                // Does it play by itself, or would it once it has loaded or comes into view? One with a sound that has
+                // never played was refused by the browser, and is for the shopper to start.
+                const goesOn = film => film.autoplay && !film.ended
+                    && (!film.paused || film.readyState < CAN_PLAY || (film.muted && film.played.length === 0));
+                const stop = () => films.forEach(film => film.pause());
+                let interrupted = [];
+                this.endings.push(this.watchPanel(block, true, isShown => {
+                    if (isShown) {
+                        interrupted.forEach(film => film.play().catch(() => {}));
+                    } else {
+                        interrupted = films.filter(goesOn);
+                        // Also one that does not play yet: it would begin by itself.
+                        stop();
+                    }
+                }), stop);
+            },
+            // Page Builder's maps. Google is asked for its library a moment after a panel with a map has opened, and a
+            // map is made in the open panel, where it has a size. One without a place, or in a store without a key for
+            // Google Maps, takes no room.
+            setUpMaps(block) {
+                const maps = [...block.querySelectorAll('[data-content-type=map]')].map(place => {
+                    return { place, locations: this.mapLibrary ? this.mapLocations(place) : [] };
+                });
+                maps.filter(({ locations }) => locations.length === 0).forEach(({ place }) => {
+                    place.style.display = 'none';
+                });
+                const shown = maps.filter(({ locations }) => locations.length > 0);
+                if (shown.length === 0) {
+                    return;
+                }
+                let isDrawn = false;
+                let timer = 0;
+                const draw = async () => {
+                    const google = await this.loadMapLibrary();
+                    if (google && !isDrawn && block.offsetWidth > 0) {
+                        isDrawn = true;
+                        shown.forEach(({ place, locations }) => this.drawMap(google, place, locations));
+                    }
+                };
+                this.endings.push(this.watchPanel(block, false, isShown => {
+                    clearTimeout(timer);
+                    if (isShown && !isDrawn) {
+                        timer = setTimeout(draw, CONTACT_DELAY_MS);
+                    }
+                }), () => clearTimeout(timer));
+            },
+            // The locations of a map that have a place on it.
+            mapLocations(place) {
+                let locations = null;
+                try {
+                    locations = JSON.parse(place.dataset.locations);
+                } catch (error) {
+                    // Not as Page Builder writes it: a map without a place.
+                }
+                return (Array.isArray(locations) ? locations : []).map(location => {
+                    const { latitude, longitude } = (location && location.position) || {};
+                    return { location, position: { lat: parseFloat(latitude), lng: parseFloat(longitude) } };
+                }).filter(({ position }) => Number.isFinite(position.lat) && Number.isFinite(position.lng));
+            },
+            // The parts of Google's library that a map needs, or null if they do not come. The page can have asked for
+            // the library, for a map of its own: it may be there only once.
+            async loadMapLibrary() {
+                const isThere = () => Boolean(
+                    window.google && window.google.maps && window.google.maps.importLibrary
+                );
+                const [address] = this.mapLibrary.split('?');
+                if (!isThere() && address && ![...document.scripts].some(({ src }) => src.startsWith(address))) {
+                    const script = document.createElement('script');
+                    script.src = this.mapLibrary + '&loading=async';
+                    script.addEventListener('error', () => script.remove());
+                    this.hideRefusedMaps();
+                    document.head.append(script);
+                }
+                for (let waited = 0; !isThere() && waited < MAP_WAIT_MS; waited += MAP_LOOK_MS) {
+                    await new Promise(resolve => setTimeout(resolve, MAP_LOOK_MS));
+                }
+                try {
+                    const load = name => window.google.maps.importLibrary(name);
+                    const [{ Map, InfoWindow }, { Marker }, { LatLngBounds }] = await Promise.all(
+                        ['maps', 'marker', 'core'].map(load)
+                    );
+                    return { Map, InfoWindow, Marker, LatLngBounds };
+                } catch (error) {
+                    return null;
+                }
+            },
+            // Google calls this function when it refuses the key, and shows an error in the place of each map.
+            hideRefusedMaps() {
+                const before = window.gm_authFailure;
+                window.gm_authFailure = () => {
+                    if (before) {
+                        before();
+                    }
+                    this.mapLibrary = '';
+                    document.querySelectorAll('.megamenu-cms-block [data-content-type=map]').forEach(place => {
+                        place.style.display = 'none';
+                    });
+                };
+            },
+            drawMap({ Map, InfoWindow, Marker, LatLngBounds }, place, locations) {
+                const hasControls = place.dataset.showControls === 'true';
+                let styles = [];
+                try {
+                    styles = JSON.parse(this.mapStyle || '[]');
+                } catch (error) {
+                    // Google's own style.
+                }
+                const map = new Map(place, {
+                    zoom: 8,
+                    center: locations[0].position,
+                    scrollwheel: false,
+                    styles,
+                    disableDefaultUI: !hasControls,
+                    mapTypeControl: hasControls
+                });
+                const details = new InfoWindow();
+                const area = new LatLngBounds();
+                locations.forEach(({ location, position }) => {
+                    const marker = new Marker({ map, position, title: location.location_name || '' });
+                    marker.addListener('click', () => {
+                        details.setContent(this.mapDetails(location));
+                        details.open(map, marker);
+                    });
+                    area.extend(position);
+                });
+                if (locations.length > 1) {
+                    map.fitBounds(area);
+                }
+            },
+            // What the merchant wrote about a location, one line for each field, as text.
+            mapDetails(location) {
+                const details = document.createElement('div');
+                const add = (name, text) => {
+                    if (text) {
+                        const line = document.createElement(name);
+                        line.textContent = text;
+                        details.append(line);
+                    }
+                };
+                add('h3', location.location_name);
+                add('p', location.comment);
+                add('p', location.phone && this.phoneLabel + ' ' + location.phone);
+                ['address', 'city', 'state', 'zipcode', 'country'].forEach(field => add('div', location[field]));
+                return details;
+            },
             // Video backgrounds begin a moment after the panel has opened, play only while it is open, and are those
             // that Hyvä plays on a page: of banners, of slides, and of rows with "Enable Parallax". Nothing is loaded
             // for them before, and nothing for the video of a slide until its slide is first seen.
@@ -1307,7 +1534,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     return;
                 }
                 const isShown = () => block.offsetWidth > 0;
-                let wasShown = false;
                 let timer = 0;
                 let videos = null;
                 const followAll = () => videos.forEach(video => video.follow());
@@ -1322,25 +1548,18 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                             .forEach(slide => turned.observe(slide, { attributeFilter: ['inert'] }));
                     }
                 };
-                const observer = new ResizeObserver(() => {
-                    if (isShown() === wasShown) {
-                        return;
-                    }
-                    wasShown = !wasShown;
+                this.endings.push(this.watchPanel(block, false, isOpen => {
                     clearTimeout(timer);
                     if (videos) {
                         followAll();
-                    } else if (wasShown) {
-                        timer = setTimeout(start, VIDEO_DELAY_MS);
+                    } else if (isOpen) {
+                        timer = setTimeout(start, CONTACT_DELAY_MS);
                     }
-                });
-                observer.observe(block);
-                this.endVideos = () => {
-                    observer.disconnect();
+                }), () => {
                     turned.disconnect();
                     clearTimeout(timer);
                     (videos || []).forEach(video => video.end());
-                };
+                });
             },
             // The video of a place, which starts at once if the place is seen, else when it has been seen for a moment.
             // follow() is for when the panel or the slide comes or goes.
