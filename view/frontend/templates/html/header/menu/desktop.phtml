@@ -604,8 +604,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
             },
             // Google calls the function gm_authFailure of the page when it refuses the store's key, and shows an error
-            // in the place of each map. The page can set its own for a map of its content, before or after this and before
-            // any panel is open, so the menu listens from the start and passes the call on.
+            // in the place of each map. The page can set its own for a map of its content, before or after this and
+            // before any panel is open, so the menu listens from the start and passes the call on. A function that a
+            // script of the page declares by name after this takes the place of the menu's, which then hears nothing.
             hearOfRefusedKey() {
                 let others = window.gm_authFailure;
                 let isTelling = false;
@@ -627,6 +628,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         isTelling = false;
                     }
                 };
+                const existing = Object.getOwnPropertyDescriptor(window, 'gm_authFailure');
+                if (existing && !existing.configurable) {
+                    // A script of the page has declared the function: it can be replaced, but not defined again.
+                    window.gm_authFailure = refused;
+                    return;
+                }
                 Object.defineProperty(window, 'gm_authFailure', {
                     configurable: true,
                     enumerable: true,
