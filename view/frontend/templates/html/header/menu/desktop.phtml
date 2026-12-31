@@ -503,6 +503,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     // Starting a video makes the first contact with YouTube or Vimeo. A slow pointer on its way along the bar opens
     // panels too, so a panel has to be open for this long.
     const VIDEO_DELAY_MS = 400;
+    // How long a script that the page itself has asked for may take before the menu asks for it, too.
+    const SCRIPT_WAIT_MS = 3000;
 
     function megaMenuDesktop() {
         // What the panel shows and no more: the query travels in the URL.
@@ -655,7 +657,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // Parsed into an INERT document. Setting
                 // innerHTML on an element of the live page made the browser fetch <img src>
                 // and fire onerror before this function could strip the handler.
-                const root = new DOMParser().parseFromString(String(html), 'text/html').body;
+                // The tag of the body first: a style before any other content would go to the head and be lost.
+                const root = new DOMParser().parseFromString('<body>' + String(html), 'text/html').body;
                 // Hardening. Remove elements that execute or re-parse
                 // into script: <template>/<svg>/<math> content is not walked by
                 // querySelectorAll('*'), so on* handlers nested there would survive
@@ -1111,8 +1114,55 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 block.querySelectorAll('[data-content-type=slider]').forEach((slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
                 });
+                block.querySelectorAll('[data-content-type=banner], [data-content-type=slide]')
+                    .forEach(place => this.setUpHover(place));
                 this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+            },
+            // "Show Button" and "Show Overlay" on "On Hover": Page Builder stores them hidden. They show while the pointer
+            // or the keyboard focus is in the banner or slide, and always where no pointer can rest on it. The button is
+            // only transparent in between, so that the Tab key reaches it.
+            setUpHover(place) {
+                const isOnHover = setting => place.dataset[setting] === 'hover';
+                const button = isOnHover('showButton')
+                    && place.querySelector('.pagebuilder-banner-button, .pagebuilder-slide-button');
+                const overlay = isOnHover('showOverlay') && place.querySelector('.pagebuilder-overlay');
+                if (!button && !overlay) {
+                    return;
+                }
+                const show = isShown => {
+                    if (button) {
+                        button.style.visibility = 'visible';
+                        button.style.opacity = isShown ? '1' : '0';
+                    }
+                    if (overlay) {
+                        overlay.style.backgroundColor = isShown ? overlay.dataset.overlayColor : 'transparent';
+                    }
+                };
+                if (!HOVER_MEDIA.matches) {
+                    show(true);
+                    return;
+                }
+                let isPointed = false;
+                let isFocused = false;
+                const listen = (name, change) => place.addEventListener(name, () => {
+                    change();
+                    show(isPointed || isFocused);
+                });
+                listen('mouseenter', () => {
+                    isPointed = true;
+                });
+                listen('mouseleave', () => {
+                    isPointed = false;
+                });
+                // Not after a click with the mouse, which gives the focus, too.
+                listen('focusin', () => {
+                    isFocused = place.querySelector(':focus-visible') !== null;
+                });
+                listen('focusout', () => {
+                    isFocused = false;
+                });
+                show(false);
             },
             // "All buttons are same size": each is as wide as the widest.
             equalizeButtons(buttons) {
@@ -1178,34 +1228,58 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // The class also moves the focus to its own dot when a dot of any slider on the page has it, and fails
             // there without dots of its own. So a dot takes the focus from a script only inside this slider, and a
             // slider without dots gets an empty place for them, which is not on the page.
+            // When something comes into its slides, as a video does, the class of some versions makes all its dots anew:
+            // the new dot gets the focus that the old one had.
             keepFocus(slider, track, turned) {
                 const isOff = element => element.disabled || element.closest('[inert]') !== null;
                 let focused = null;
+                // The same for an element that is taken away. A browser may or may not say then that the focus leaves
+                // it. If it does, that is in the same moment, so this one is forgotten only after it.
+                let last = null;
                 slider.addEventListener('focusin', event => {
                     focused = event.target;
+                    last = event.target;
                 });
                 slider.addEventListener('focusout', event => {
                     if (!isOff(event.target)) {
                         focused = null;
                     }
+                    setTimeout(() => {
+                        if (last === event.target && document.activeElement !== last) {
+                            last = null;
+                        }
+                    }, 0);
                 });
                 slider.addEventListener('slideChange', () => {
                     if (focused && isOff(focused) && [focused, document.body].includes(document.activeElement)) {
                         track.focus({ preventScroll: true });
                     }
                 });
-                turned.pager = turned.pager || document.createElement('div');
-                turned.pager.querySelectorAll('button').forEach(dot => {
+                const pager = turned.pager = turned.pager || document.createElement('div');
+                const giveFocus = (dot, options) => HTMLElement.prototype.focus.call(dot, options);
+                const guardDots = () => pager.querySelectorAll('button').forEach(dot => {
                     dot.focus = options => {
                         if (slider.contains(document.activeElement)) {
-                            HTMLElement.prototype.focus.call(dot, options);
+                            giveFocus(dot, options);
                         }
                     };
                 });
+                guardDots();
+                new MutationObserver(() => {
+                    guardDots();
+                    if (last && !last.isConnected && document.activeElement === document.body) {
+                        const slide = last.getAttribute('data-target-id');
+                        const same = slide && [...pager.querySelectorAll('button')]
+                            .find(dot => dot.getAttribute('data-target-id') === slide);
+                        if (same) {
+                            giveFocus(same, { preventScroll: true });
+                        }
+                    }
+                }).observe(pager, { childList: true });
             },
             // Video backgrounds begin a moment after the panel has opened, play only while it is open, and are those
             // that Hyvä plays on a page: of banners, of slides, and of rows with "Enable Parallax". Nothing is loaded
-            // for them before.
+            // for them before, and nothing for the video of a slide until its slide is first seen.
             setUpVideos(block) {
                 const places = [...block.querySelectorAll('[data-background-type=video]')].filter(place =>
                     place.closest('[data-content-type=banner], [data-content-type=slide]')
@@ -1217,10 +1291,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 let wasShown = false;
                 let timer = 0;
                 let videos = null;
+                const followAll = () => videos.forEach(video => video.follow());
+                const turned = new MutationObserver(followAll);
                 const start = async () => {
                     // The panel can be closed by the time the scripts are there: the next opening starts the videos.
                     if (await this.loadVideoScripts() && !videos && isShown()) {
-                        videos = places.map(place => this.startVideo(place, isShown));
+                        videos = places.map(place => this.followVideo(place, isShown));
+                        followAll();
+                        // Hyvä's class for sliders makes a slide inert while it is out of view. It does not tell of
+                        // each new slide, so this is what counts.
+                        places.map(place => place.closest('[data-content-type=slide]')).filter(slide => slide)
+                            .forEach(slide => turned.observe(slide, { attributeFilter: ['inert'] }));
                     }
                 };
                 const observer = new ResizeObserver(() => {
@@ -1230,7 +1311,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     wasShown = !wasShown;
                     clearTimeout(timer);
                     if (videos) {
-                        videos.forEach(video => video.follow());
+                        followAll();
                     } else if (wasShown) {
                         timer = setTimeout(start, VIDEO_DELAY_MS);
                     }
@@ -1238,29 +1319,37 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 observer.observe(block);
                 this.endVideos = () => {
                     observer.disconnect();
+                    turned.disconnect();
                     clearTimeout(timer);
                     (videos || []).forEach(video => video.end());
                 };
             },
-            // Whether both scripts are there, the second after the first. One that is on its way already, for the page
-            // or for another panel, is not loaded twice; one that fails is asked for again at another opening.
+            // The video of a place, which starts when the place is first seen. follow() is for when the panel or the
+            // slide comes or goes.
+            followVideo(place, isShown) {
+                const isSeen = () => isShown() && place.closest('[inert]') === null;
+                let video = null;
+                return {
+                    follow: () => {
+                        if (video) {
+                            video.follow();
+                        } else if (isSeen()) {
+                            video = this.startVideo(place, isSeen);
+                        }
+                    },
+                    end: () => {
+                        if (video) {
+                            video.end();
+                        }
+                    }
+                };
+            },
+            // Whether both scripts are there, the second after the first.
             async loadVideoScripts() {
                 const [background, video] = this.videoScripts;
                 for (const [name, address] of [['jarallax', background], ['VideoWorker', video]]) {
                     if (!window[name] && address) {
-                        await new Promise(resolve => {
-                            let script = [...document.scripts].find(({ src }) => src === address);
-                            if (!script) {
-                                script = document.createElement('script');
-                                script.src = address;
-                                document.head.append(script);
-                            }
-                            script.addEventListener('load', resolve);
-                            script.addEventListener('error', () => {
-                                script.remove();
-                                resolve();
-                            });
-                        });
+                        await this.loadScript(name, address);
                     }
                     if (!window[name]) {
                         return false;
@@ -1268,10 +1357,44 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 return true;
             },
-            // Gives a place its video and fallback picture. follow() is for when the panel or the slide comes or goes.
-            startVideo(place, isShown) {
-                // Hyvä's class for sliders makes a slide inert while it is out of view.
-                const isSeen = () => isShown() && place.closest('[inert]') === null;
+            // A script that is on its way, for the page or for another panel, is not loaded twice. One of the page can
+            // have failed before anybody listened, so the menu waits for it only so long. One of the menu's own that
+            // brought nothing goes, and is asked for again at another opening.
+            async loadScript(name, address) {
+                const arrival = script => new Promise(resolve => {
+                    script.addEventListener('load', resolve);
+                    script.addEventListener('error', resolve);
+                });
+                const scripts = [...document.scripts].filter(({ src }) => src === address);
+                let own = scripts.find(({ dataset }) => 'megamenu' in dataset);
+                if (scripts.length > 0 && !own) {
+                    await Promise.race([
+                        arrival(scripts[0]),
+                        new Promise(resolve => setTimeout(resolve, SCRIPT_WAIT_MS))
+                    ]);
+                    if (window[name]) {
+                        return;
+                    }
+                    // Another panel can have asked for it meanwhile.
+                    own = [...document.scripts].find(({ src, dataset }) => src === address && 'megamenu' in dataset);
+                }
+                if (!own) {
+                    own = document.createElement('script');
+                    own.dataset.megamenu = '';
+                    own.src = address;
+                    const tidy = () => {
+                        if (!window[name]) {
+                            own.remove();
+                        }
+                    };
+                    own.addEventListener('load', tidy);
+                    own.addEventListener('error', tidy);
+                    document.head.append(own);
+                }
+                await arrival(own);
+            },
+            // Gives a place that is seen its video and fallback picture.
+            startVideo(place, isSeen) {
                 let isReady = false;
                 // The theme's styles for a banner or a slide with a video look for this class.
                 place.classList.add('jarallax');
@@ -1300,7 +1423,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     }
                 });
 
-                let wasSeen = isSeen();
+                let wasSeen = true;
                 let isStopping = false;
                 // The script looks at its places when they move up or down, not when a slide comes in from the side.
                 const goOn = () => {
@@ -1349,14 +1472,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         goOn();
                     }
                 });
-                const slider = place.closest('[data-content-type=slider]');
-                if (slider) {
-                    slider.addEventListener('slideChange', follow);
-                }
                 isReady = true;
-                if (wasSeen) {
-                    goOn();
-                }
+                goOn();
                 return {
                     follow,
                     end() {
