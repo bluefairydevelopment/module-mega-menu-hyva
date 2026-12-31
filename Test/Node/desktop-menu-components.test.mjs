@@ -32,6 +32,9 @@ const browser = {
     observed: [],
     // The sliders that Hyvä's class was asked for: [element, options].
     sliders: [],
+    // Whether the theme has that class, and how many elements its arrows' template has side by side.
+    hasSliders: true,
+    arrows: 1,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
@@ -40,6 +43,8 @@ afterEach(() => {
     browser.focused = null;
     browser.observed = [];
     browser.sliders = [];
+    browser.hasSliders = true;
+    browser.arrows = 1;
 });
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
@@ -123,9 +128,13 @@ function loadComponents() {
                 browser.observed = browser.observed.filter(([, run]) => run !== this.run);
             }
         },
-        SnapSlider: class {
-            constructor(...given) {
-                browser.sliders.push(given);
+        get SnapSlider() {
+            return browser.hasSliders ? Slider : undefined;
+        },
+        HTMLElement: { prototype: { focus: part('any').focus } },
+        Event: class {
+            constructor(type) {
+                this.type = type;
             }
         },
         setTimeout: (run, ms) => {
@@ -165,16 +174,33 @@ function part(name, attributes = {}, children = []) {
         focus() {
             browser.focused = this;
         },
-        querySelector: () => null
+        contains(other) {
+            return other === this || this.children.some((child) => child.contains(other));
+        },
+        querySelector: () => null,
+        querySelectorAll: () => []
     };
+}
+
+// Hyvä's class for sliders, as far as the menu knows it: with dots it has a pager, else none.
+class Slider {
+    constructor(...given) {
+        browser.sliders.push(given);
+        this.pager = null;
+        if (given[1].autoPager) {
+            const dots = [part('dot'), part('dot')];
+            this.pager = { querySelectorAll: () => dots };
+            given[0].append(...dots);
+        }
+        given[0].made = this;
+    }
 }
 
 // What the server prints for a slider: a link to pass it over, then Hyvä's arrows with the place for dots.
 function sliderParts() {
     const dots = part('dots', { 'data-init-pager': '' });
-    const arrows = part('arrows', {}, [dots]);
-    arrows.querySelector = (selector) => (selector === '[data-init-pager]' ? dots : null);
-    return { content: { cloneNode: () => ({ children: [part('skip'), arrows] }) } };
+    const arrows = [part('arrows', {}, [dots]), part('more')].slice(0, browser.arrows);
+    return { content: { cloneNode: () => ({ children: [part('skip'), ...arrows] }) } };
 }
 
 // Alpine merges a nested component's scope with its parents'; a prototype chain does the same
@@ -1251,8 +1277,8 @@ test('the sliders and the buttons of the same size of a block are set up, then t
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
     const found = {
-        '[data-content-type="buttons"][data-same-width="true"]': ['buttons'],
-        '[data-content-type="slider"]': ['first', 'second']
+        '[data-content-type=buttons][data-same-width=true]': ['buttons'],
+        '[data-content-type=slider]': ['first', 'second']
     };
     cms.setUpPageBuilder({
         querySelectorAll: (selector) => found[selector],
@@ -1284,6 +1310,10 @@ function sliderWith(dataset, id = '') {
         const moved = added.flatMap(({ children }) => children);
         this.children = [...this.children.filter((child) => !moved.includes(child)), ...added];
     };
+    slider.querySelector = (selector) => {
+        assert.equal(selector, '[data-init-pager]');
+        return slider.children.flatMap(({ children }) => children).find(({ name }) => name === 'dots') ?? null;
+    };
     withCmsBlock().setUpSlider(slider, 'megamenu-slider-9-1');
     const [skip, track, end, arrows] = slider.children;
     return { slider, slides, skip, track, end, arrows };
@@ -1293,7 +1323,7 @@ test('a slider gets its track, a link to pass it over, and the arrows and dots o
     const { slider, slides, skip, track, end, arrows } = sliderWith({ showArrows: 'true', showDots: 'true' });
     assert.deepEqual(
         slider.children.map(({ name }) => name),
-        ['skip', 'div', 'span', 'arrows']
+        ['skip', 'div', 'span', 'arrows', 'dot', 'dot']
     );
     assert.deepEqual(track.children, slides);
     assert.equal(track.className, 'snap-track');
@@ -1317,8 +1347,8 @@ test('a slider gets its track, a link to pass it over, and the arrows and dots o
 });
 
 test('a slider without arrows or dots gets none, and one with an id keeps it', () => {
-    const { slider, end, arrows } = sliderWith({ showArrows: 'false', showDots: 'true' }, 'autumn');
-    assert.equal(arrows, undefined);
+    const { slider, end } = sliderWith({ showArrows: 'false', showDots: 'true' }, 'autumn');
+    assert.equal(slider.children.some(({ name }) => name === 'arrows'), false);
     assert.equal(slider.id, 'autumn');
     assert.equal(end.id, 'autumn-end');
     assert.equal(browser.sliders[0][1].autoPager, true);
@@ -1326,6 +1356,90 @@ test('a slider without arrows or dots gets none, and one with an id keeps it', (
     const plain = sliderWith({ showArrows: 'true', showDots: 'false' });
     assert.deepEqual(plain.arrows.children[0].written, { 'data-init-pager': '' });
     assert.equal(browser.sliders[1][1].autoPager, false);
+});
+
+test('all arrows of a theme come into the slider, also side by side', () => {
+    browser.arrows = 2;
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.deepEqual(
+        slider.children.map(({ name }) => name),
+        ['skip', 'div', 'span', 'arrows', 'more']
+    );
+});
+
+test('an arrow that goes out at the last slide hands the keyboard focus to the slides', () => {
+    const { slider, track, arrows } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    browser.focused = arrows;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, arrows, 'an arrow that works has lost the focus');
+    arrows.disabled = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track);
+
+    const elsewhere = Object.assign(part('button'), { disabled: true });
+    browser.focused = elsewhere;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, elsewhere, 'the slider takes a focus that it did not have');
+});
+
+test("Hyvä's class gets the focus for a dot only from inside the slider, and has a pager without dots", () => {
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    const [first, second] = slider.children.filter(({ name }) => name === 'dot');
+    const elsewhere = part('button');
+    browser.focused = elsewhere;
+    first.focus();
+    assert.equal(browser.focused, elsewhere);
+    browser.focused = second;
+    first.focus();
+    assert.equal(browser.focused, first);
+
+    const plain = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.ok(plain.slider.made.pager, 'its script fails when a dot of another slider has the focus');
+});
+
+test('a slider that was closed in the middle of a turn is at rest when its panel opens', () => {
+    const told = [];
+    const cms = withCmsBlock();
+    cms.$el = {
+        querySelectorAll: (selector) => {
+            assert.equal(selector, '[data-content-type=slider] > [data-track]');
+            return [{ dispatchEvent: ({ type }) => told.push(type) }];
+        }
+    };
+    cms.open = false;
+    cms.letSlidersRest();
+    assert.deepEqual(told, []);
+    cms.open = true;
+    cms.letSlidersRest();
+    // This browser has no "scrollend", so the class waits for the end of "scroll".
+    assert.deepEqual(told, ['scroll']);
+});
+
+test("in a theme without Hyvä's class the slides stay as they are, and the buttons are equal all the same", () => {
+    browser.hasSliders = false;
+    const slides = [part('slide'), part('slide')];
+    const slider = Object.assign(part('slider', {}, slides), { dataset: { showArrows: 'true', showDots: 'true' } });
+    const links = [80, 190].map((offsetWidth) => ({ offsetWidth, style: {} }));
+    const sent = [];
+    withCmsBlock().setUpPageBuilder({
+        querySelectorAll: (selector) =>
+            selector === '[data-content-type=slider]' ? [slider] : [{ querySelectorAll: () => links }],
+        dispatchEvent: ({ type }) => sent.push(type)
+    });
+    assert.deepEqual(slider.children, slides);
+    assert.equal(slider.id, '');
+    assert.deepEqual(
+        links.map(({ style }) => style.minWidth),
+        ['190px', '190px']
+    );
+    assert.deepEqual(sent, ['megamenu-content-changed']);
+});
+
+test('the element that gets the CMS block sets it up, and the panel lets its sliders rest', () => {
+    const [tag] = html.match(/<div(?:(?!<div)[\s\S])*?x-html="cmsBlockHtml"[\s\S]*?>\s*<\/div>/) ?? [];
+    assert.ok(tag, 'control: the element was not found');
+    assert.match(tag, /\sx-effect="setUpCmsBlock"/);
+    assert.match(html, /x-data="megaMenuDesktopPanel"\s+x-effect="letSlidersRest"/);
 });
 
 test('the server prints the parts of a slider once, with the arrows of the theme', () => {
