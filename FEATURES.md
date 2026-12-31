@@ -170,7 +170,10 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 - Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
   the panel.
 - Page Builder's colours, borders, spacing, alignment and minimum heights show as on a CMS page, and an element that is
-  hidden there is hidden in the panel. Background pictures do not show.
+  hidden there is hidden in the panel.
+- Page Builder's background pictures of rows, columns, banners and slides show as on a CMS page. They load when the
+  shopper opens the panel, not before. The panel has the picture for the desktop at every width at which the menu bar
+  shows. The picture of a row with *Enable Parallax* stands still.
 - A button or an overlay of a banner or slide that is set to *On Hover* shows while the pointer is on the banner or slide,
   or the keyboard focus in it. On a device without a pointer, such as a tablet, both show all the time.
 - The video background of a banner, a slide or a row plays while the panel is open, and shows its fallback picture until
