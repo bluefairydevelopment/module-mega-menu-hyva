@@ -136,6 +136,28 @@ class PlainProductCardTest extends TestCase
                 '<p>A<img :src="url" alt="a"><img src="" alt="b"><img src=" "><source><img srcset="b.png 2x"></p>',
                 '<p>A<img srcset="b.png 2x"></p>',
             ],
+            // A reader of HTML 4 takes what follows an element without an end tag that it does not know for its content.
+            'a picture with a source' => [
+                '<p><picture><source srcset="a.webp"><img src="a.jpg"></picture><b>A</b></p>',
+                '<p><picture><source srcset="a.webp"><img src="a.jpg"></picture><b>A</b></p>',
+            ],
+            'a picture with two sources' => [
+                '<picture><source srcset="a.avif"><source srcset="a.webp"><img src="a.jpg"></picture>',
+                '<picture><source srcset="a.avif"><source srcset="a.webp"><img src="a.jpg"></picture>',
+            ],
+            'a picture with a source that a script would load' => [
+                '<picture><source :srcset="url"><img src="a.jpg"></picture>',
+                '<picture><img src="a.jpg"></picture>',
+            ],
+            'a name with places to break it' => [
+                '<p>Reise<wbr>taschen<wbr>gurt <b>neu</b></p>',
+                '<p>Reise<wbr>taschen<wbr>gurt <b>neu</b></p>',
+            ],
+            'a film with a text beside its track' => [
+                '<video src="a.mp4"><track src="a.vtt">A <b>B</b></video>',
+                '<video src="a.mp4"><track src="a.vtt">A <b>B</b></video>',
+            ],
+            'a text after an embedded file' => ['<p>A<embed src="a.pdf">B <b>C</b></p>', '<p>AB <b>C</b></p>'],
             'what is hidden until its script runs' => [
                 '<p>A<b x-show="open" x-cloak>B</b><i X-CLOAK="">C</i></p>',
                 '<p>A</p>',
