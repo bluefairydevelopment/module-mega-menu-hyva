@@ -101,11 +101,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-video-script="<?=
         $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax-video.min.js'))
     ?>"
-    <?php if ($mapLibrary !== ''): ?>
+    <?php endif; ?>
+    <?php if ($mapLibrary !== '' && $menuSettings->hasPanelQuery()): ?>
     data-map-library="<?= $escaper->escapeUrl($mapLibrary) ?>"
     data-map-style="<?= $escaper->escapeHtmlAttr($pageBuilderMaps->style()) ?>"
     data-phone-label="<?= $escaper->escapeHtmlAttr(__('Phone:')) ?>"
-    <?php endif; ?>
     <?php endif; ?>
     <?php if ($pageVersion !== null): ?>
     data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
