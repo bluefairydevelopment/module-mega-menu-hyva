@@ -599,6 +599,42 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const url = this.$root.dataset.graphqlUrl;
                 this.graphqlPath = url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : '';
                 this.markCurrent();
+                if (this.mapLibrary) {
+                    this.hearOfRefusedKey();
+                }
+            },
+            // Google calls the function gm_authFailure of the page when it refuses the store's key, and shows an error in
+            // the place of each map. The page can set its own for a map of its content, before or after this and before
+            // any panel is open, so the menu listens from the start and passes the call on.
+            hearOfRefusedKey() {
+                let others = window.gm_authFailure;
+                let isTelling = false;
+                const refused = () => {
+                    // The function of the page can call the one that it found, which is this one.
+                    if (isTelling) {
+                        return;
+                    }
+                    this.mapLibrary = '';
+                    document.querySelectorAll('.megamenu-cms-block [data-content-type=map]').forEach(place => {
+                        place.style.display = 'none';
+                    });
+                    isTelling = true;
+                    try {
+                        if (others) {
+                            others();
+                        }
+                    } finally {
+                        isTelling = false;
+                    }
+                };
+                Object.defineProperty(window, 'gm_authFailure', {
+                    configurable: true,
+                    enumerable: true,
+                    get: () => refused,
+                    set: other => {
+                        others = other;
+                    }
+                });
             },
             // True for a link to the page that is open. The page's own query, its anchor and a trailing slash do not
             // matter; a link with a query or an anchor of its own is this page only when the whole address is.
@@ -1396,7 +1432,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             // Page Builder's maps. Google is asked for its library a moment after a panel with a map has opened, and a
             // map is made in the open panel, where it has a size. One without a place, or in a store without a key for
-            // Google Maps, takes no room.
+            // Google Maps or with one that Google has refused, takes no room.
             setUpMaps(block) {
                 const maps = [...block.querySelectorAll('[data-content-type=map]')].map(place => {
                     return { place, locations: this.mapLibrary ? this.mapLocations(place) : [] };
@@ -1412,7 +1448,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 let timer = 0;
                 const draw = async () => {
                     const google = await this.loadMapLibrary();
-                    if (google && !isDrawn && block.offsetWidth > 0) {
+                    if (google && this.mapLibrary && !isDrawn && block.offsetWidth > 0) {
                         isDrawn = true;
                         shown.forEach(({ place, locations }) => this.drawMap(google, place, locations));
                     }
@@ -1448,7 +1484,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     const script = document.createElement('script');
                     script.src = this.mapLibrary + '&loading=async';
                     script.addEventListener('error', () => script.remove());
-                    this.hideRefusedMaps();
                     document.head.append(script);
                 }
                 for (let waited = 0; !isThere() && waited < MAP_WAIT_MS; waited += MAP_LOOK_MS) {
@@ -1463,19 +1498,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 } catch (error) {
                     return null;
                 }
-            },
-            // Google calls this function when it refuses the key, and shows an error in the place of each map.
-            hideRefusedMaps() {
-                const before = window.gm_authFailure;
-                window.gm_authFailure = () => {
-                    if (before) {
-                        before();
-                    }
-                    this.mapLibrary = '';
-                    document.querySelectorAll('.megamenu-cms-block [data-content-type=map]').forEach(place => {
-                        place.style.display = 'none';
-                    });
-                };
             },
             drawMap({ Map, InfoWindow, Marker, LatLngBounds }, place, locations) {
                 const hasControls = place.dataset.showControls === 'true';
@@ -1507,20 +1529,28 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     map.fitBounds(area);
                 }
             },
-            // What the merchant wrote about a location, one line for each field, as text.
+            // What the merchant wrote about a location, as text: the name, the comment, the telephone number, and the
+            // address with a line for each field.
             mapDetails(location) {
-                const details = document.createElement('div');
-                const add = (name, text) => {
+                const add = (place, name, classes, text) => {
                     if (text) {
                         const line = document.createElement(name);
+                        line.className = classes;
                         line.textContent = text;
-                        details.append(line);
+                        place.append(line);
                     }
                 };
-                add('h3', location.location_name);
-                add('p', location.comment);
-                add('p', location.phone && this.phoneLabel + ' ' + location.phone);
-                ['address', 'city', 'state', 'zipcode', 'country'].forEach(field => add('div', location[field]));
+                const details = document.createElement('div');
+                add(details, 'h3', 'text-lg font-semibold', location.location_name);
+                add(details, 'p', 'mt-2', location.comment);
+                add(details, 'p', 'mt-2', location.phone && this.phoneLabel + ' ' + location.phone);
+                const address = document.createElement('div');
+                address.className = 'mt-2';
+                ['address', 'city', 'state', 'zipcode', 'country']
+                    .forEach(field => add(address, 'div', '', location[field]));
+                if (address.children.length > 0) {
+                    details.append(address);
+                }
                 return details;
             },
             // Video backgrounds begin a moment after the panel has opened, play only while it is open, and are those
