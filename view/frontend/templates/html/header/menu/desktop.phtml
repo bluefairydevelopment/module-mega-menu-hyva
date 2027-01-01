@@ -1109,7 +1109,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             hasWatched: false,
             // The timer of an item the pointer has just reached.
             hoverTimer: 0,
-            // True while a scrolled panel waits for the next frame: it is measured once per frame.
+            // True while the panel waits for the browser's next frame: see placeSoon().
             placing: false,
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
             panelItemId: 0,
@@ -1245,6 +1245,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     this.placePanel(panel);
                 }
             },
+            // Places the open panel once for all that changes before the browser draws it again. What changes after
+            // that asks anew, and a panel that has closed by then is left alone.
+            placeSoon() {
+                if (this.open && !this.placing) {
+                    this.placing = true;
+                    requestAnimationFrame(() => {
+                        this.placing = false;
+                        this.placeOpenPanel();
+                    });
+                }
+            },
             toggle() {
                 clearTimeout(this.hoverTimer);
                 // A pointer reaching the chevron has already opened the panel by hovering the
@@ -1335,9 +1346,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 ['@resize.window']() {
                     this.placeOpenPanel();
                 },
-                // A picture without a stated size makes the panel wider when it arrives.
+                // A picture without a stated size makes the panel wider when it arrives. Many can arrive together.
                 ['@load.capture']() {
-                    this.placeOpenPanel();
+                    this.placeSoon();
                 },
                 // Buttons and a slider in a CMS block have got their size.
                 ['@megamenu-content-changed']() {
@@ -1345,13 +1356,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 },
                 // A sticky header moves against the window while the page scrolls.
                 ['@scroll.window.passive']() {
-                    if (this.open && !this.placing) {
-                        this.placing = true;
-                        requestAnimationFrame(() => {
-                            this.placing = false;
-                            this.placeOpenPanel();
-                        });
-                    }
+                    this.placeSoon();
                 }
             }
         };
@@ -1676,7 +1681,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     player.frame = this.playerFrame(player, isLoaded);
                     player.holder.replaceChildren(player.frame);
                 };
-                const empty = () => players.forEach(player => put(player, false));
+                // A holder that still has nothing but our empty frame keeps it.
+                const isEmpty = ({ holder, frame }) => holder.children.length === 1
+                    && holder.children[0] === frame && !frame.hasAttribute('src');
+                const empty = () => players.filter(player => !isEmpty(player)).forEach(player => put(player, false));
                 players.forEach(({ holder }) => {
                     holder.style.display = 'contents';
                 });
