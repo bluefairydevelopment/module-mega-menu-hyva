@@ -229,6 +229,8 @@ function part(name, attributes = {}, children = []) {
             attributes[key] = value;
         },
         removeAttribute: (key) => delete attributes[key],
+        hasAttribute: (key) => key in attributes,
+        getAttribute: (key) => attributes[key] ?? null,
         append(...added) {
             this.children = [...this.children, ...added];
         },
@@ -285,7 +287,9 @@ function item(root, panelItemId) {
         dataset: { panelItemId: String(panelItemId) },
         parentElement: { querySelector: () => null },
         querySelector: () => null,
-        contains: () => false
+        contains: () => false,
+        // No other item objects to what this one tells.
+        dispatchEvent: () => true
     };
     it.$dispatch = (name, detail) => {
         dispatched.push([name, { ...detail }]);
@@ -502,17 +506,17 @@ test('a panel that scrolls is no stop of the Tab key, and is not closed while it
     assert.equal(it.open, true);
 });
 
-test('resizing and a picture that arrives place the open panel again, and only that', () => {
+test('resizing and a block that has got its sizes place the open panel again, and only that', () => {
     const { it } = item(root(), 5);
     const seen = [];
     it.placePanel = (el) => seen.push(el);
     it.$root.querySelector = () => 'panel-div';
-    const events = ['@resize.window', '@load.capture', '@megamenu-content-changed'];
+    const events = ['@resize.window', '@megamenu-content-changed'];
     events.forEach((name) => it.eventListeners[name].call(it));
     assert.deepEqual(seen, []);
     it.open = true;
     events.forEach((name) => it.eventListeners[name].call(it));
-    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
 });
 
 test('scrolling places the open panel once for each picture the screen draws', () => {
@@ -533,6 +537,60 @@ test('scrolling places the open panel once for each picture the screen draws', (
     scroll();
     nextFrame();
     assert.deepEqual(seen, ['panel-div', 'panel-div']);
+});
+
+test('@M2MAP-1349 pictures and frames that arrive place the open panel once for each picture the screen draws', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const arrives = () => it.eventListeners['@load.capture'].call(it);
+    const scroll = () => it.eventListeners['@scroll.window.passive'].call(it);
+    arrives();
+    assert.equal(frames.length, 0, 'a closed panel needs no frame');
+    it.open = true;
+    arrives();
+    arrives();
+    scroll();
+    assert.deepEqual(seen, [], 'measured for each one that arrives');
+    assert.equal(frames.length, 1, 'scrolling measures once more');
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div']);
+    // One that arrives while the panel is measured is not forgotten.
+    it.placePanel = (el) => {
+        seen.push(el);
+        if (seen.length === 2) {
+            arrives();
+        }
+    };
+    arrives();
+    nextFrame();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div'], 'the last one is not followed by a measurement');
+});
+
+test('@M2MAP-1349 a measurement that comes after the panel has closed or gone does nothing', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const arrives = () => it.eventListeners['@load.capture'].call(it);
+    it.open = true;
+    arrives();
+    it.close();
+    nextFrame();
+    assert.deepEqual(seen, [], 'a closed panel is measured');
+
+    it.open = true;
+    arrives();
+    it.$root.querySelector = () => null;
+    nextFrame();
+    assert.deepEqual(seen, [], 'a panel that has gone is measured');
+
+    it.$root.querySelector = () => 'panel-div';
+    arrives();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div'], 'the next opening is not measured any more');
 });
 
 test('the pointer closes only a panel it opened, and none that holds the keyboard focus', () => {
@@ -1373,6 +1431,7 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
     cms.setUpFilms = () => done.push('films');
+    cms.setUpPlayers = () => done.push('players');
     cms.setUpMaps = () => done.push('maps');
     cms.setUpVideos = () => done.push('videos');
     cms.setUpHover = (place) => done.push(place);
@@ -1395,6 +1454,7 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         'a slide',
         'a picture',
         'films',
+        'players',
         'maps',
         'videos',
         ['megamenu-content-changed', true]
@@ -2192,15 +2252,470 @@ test('a video file does not play in a closed panel', () => {
     assert.equal(early.told.at(-1), 'pause');
 });
 
-test('a block without video files and maps is not watched for them', () => {
+test('@M2MAP-1349 a block without video files, players and maps is not watched for them', () => {
     const cms = withCmsBlock();
     const block = { offsetWidth: 600, querySelectorAll: () => [] };
     cms.mapLibrary = LIBRARY;
     cms.setUpFilms(block);
+    cms.setUpPlayers(block);
     cms.setUpMaps(block);
     assert.deepEqual(browser.observed, []);
     wait(1000);
     assert.deepEqual(browser.scripts, []);
+});
+
+const YOUTUBE = 'https://www.youtube.com/embed/aqz-KE-bpKQ?rel=0';
+const VIMEO = 'https://player.vimeo.com/video/1084537?title=0&byline=0&portrait=0';
+const PLAYER_MARK = 'data-megamenu-player';
+const [WIDTH_MARK, HEIGHT_MARK] = [`${PLAYER_MARK}-width`, `${PLAYER_MARK}-height`];
+
+test('@M2MAP-1349 only an https address of a player of YouTube or Vimeo is one', () => {
+    const players = {
+        [YOUTUBE]: YOUTUBE,
+        [VIMEO]: VIMEO,
+        'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ': 'https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ',
+        ' https://WWW.YouTube.com:443/embed/abc\n': 'https://www.youtube.com/embed/abc'
+    };
+    for (const [given, address] of Object.entries(players)) {
+        assert.equal(root().playerAddress(given), address, given);
+    }
+    const others = [
+        null,
+        '',
+        // Hosts that look alike.
+        'https://www.youtube.com.example.org/embed/abc',
+        'https://www-youtube.com/embed/abc',
+        'https://evil-www.youtube.com/embed/abc',
+        'https://www.youtube.com./embed/abc',
+        'https://www.y\u043eutube.com/embed/abc',
+        'https://player.vimeo.com.example.org/video/1',
+        'https://example.org/https://www.youtube.com/embed/abc',
+        'https://example.org/embed/abc?https://www.youtube.com/embed/abc',
+        'https://example.org/embed/abc#https://www.youtube.com/embed/abc',
+        // A name, a password or a port.
+        'https://www.youtube.com@example.org/embed/abc',
+        'https://www.youtube.com:x@example.org/embed/abc',
+        'https://shop@www.youtube.com/embed/abc',
+        'https://:x@www.youtube.com/embed/abc',
+        'https://www.youtube.com:8443/embed/abc',
+        'https://www.youtube.com\\@example.org/embed/abc',
+        // Another scheme, or none.
+        'http://www.youtube.com/embed/abc',
+        '//www.youtube.com/embed/abc',
+        '/embed/abc',
+        'javascript:alert(1)//www.youtube.com/embed/abc',
+        'data:text/html,https://www.youtube.com/embed/abc',
+        'blob:https://www.youtube.com/embed/abc',
+        'about:blank',
+        // An address that is encoded, or leads out of the players.
+        'https%3A%2F%2Fwww.youtube.com%2Fembed%2Fabc',
+        'https://www.youtube.com%2Fembed%2Fabc',
+        'https://www.youtube.com/embed/%2e%2e/redirect?q=https://example.org',
+        'https://www.youtube.com/embed/abc%2F..%2Fredirect',
+        // Other pages of the same hosts, and hosts that have no player.
+        'https://www.youtube.com/redirect?q=https://example.org',
+        'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        'https://player.vimeo.com/api/player.js',
+        'https://player.vimeo.com/video/abc',
+        'https://player.vimeo.com/video/1/config',
+        'https://www.youtube-nocookie.com/redirect?q=x',
+        'https://www.youtube.com/x/embed/abc',
+        'https://youtube.com/embed/abc',
+        'https://vimeo.com/1084537',
+        'https://constructor/embed/abc'
+    ];
+    for (const given of others) {
+        assert.equal(root().playerAddress(given), '', String(given));
+    }
+});
+
+/** A frame in a CMS block, with more in it than a player needs. */
+function frameFor(src, size = {}) {
+    const attributes = { src, srcdoc: '<b>', onload: 'a()', name: 'shop', style: 'position: fixed', ...size };
+    const frame = element(attributes);
+    frame.getAttribute = (name) => attributes[name] ?? null;
+    frame.replaceWith = (holder) => {
+        frame.holder = holder;
+    };
+    return frame;
+}
+
+/** What the cleaning leaves of these frames, in a block in which an editor has typed our own names, too. */
+function heldOf(...given) {
+    const ours = [PLAYER_MARK, WIDTH_MARK, HEIGHT_MARK];
+    const typed = element({ ...Object.fromEntries(ours.map((name) => [name, '1'])), class: 'mine' });
+    const names = ours.map((name) => [`[${name}]`, [typed]]);
+    browser.parsed = element({}, { iframe: given, ...Object.fromEntries(names) });
+    const find = browser.parsed.querySelectorAll;
+    let isKnown = null;
+    browser.parsed.querySelectorAll = (selector) => {
+        if (selector.startsWith('script, iframe,')) {
+            isKnown = given[0].holder !== undefined;
+        }
+        return find(selector);
+    };
+    root().sanitizeCmsHtml('<iframe></iframe>', 9);
+    assert.deepEqual(typed.written(), { class: 'mine' }, 'a name of ours that an editor typed is taken for our own');
+    assert.equal(isKnown, true, 'the frames are removed before the players are known');
+    return given.map(({ holder }) => holder && [holder.name, holder.written]);
+}
+
+test('@M2MAP-1349 of a frame only the address of a player goes into the panel', () => {
+    assert.deepEqual(heldOf(frameFor(YOUTUBE), frameFor('https://www.youtube.com.example.org/embed/abc')), [
+        ['span', { [PLAYER_MARK]: YOUTUBE }],
+        undefined
+    ]);
+});
+
+test('@M2MAP-1349 a player that is typed keeps its size, if that is a number', () => {
+    assert.deepEqual(heldOf(frameFor(VIMEO, { width: '560', height: '315' }), frameFor(VIMEO, { width: '1200' })), [
+        ['span', { [PLAYER_MARK]: VIMEO, [WIDTH_MARK]: '560', [HEIGHT_MARK]: '315' }],
+        ['span', { [PLAYER_MARK]: VIMEO, [WIDTH_MARK]: '1200' }]
+    ]);
+    for (const size of ['', '100%', '560px', '-5', '1e3', '12345', ' 560', '560\n', '5" onload="a()']) {
+        const [held] = heldOf(frameFor(VIMEO, { width: size, height: size }));
+        assert.deepEqual(held, ['span', { [PLAYER_MARK]: VIMEO }], JSON.stringify(size));
+    }
+});
+
+/** All that is in this element, however deep, and has one of these names. */
+function within({ children }, names) {
+    return children.flatMap((child) => [...(names.includes(child.name) ? [child] : []), ...within(child, names)]);
+}
+
+/** An element that holds the place of a player. A frame in it is as wide as the panel, if it can be seen at all. */
+function holderFor(attributes, block) {
+    return {
+        ...part('span', attributes),
+        style: {},
+        isHidden: false,
+        isRemoved: false,
+        querySelectorAll(selector) {
+            assert.match(selector, /^[a-z]+(, [a-z]+)*$/, 'this stand-in finds elements by their names only');
+            return within(this, selector.split(', '));
+        },
+        remove() {
+            this.isRemoved = true;
+        },
+        replaceChildren(...frames) {
+            this.children = frames;
+            const sizeOf = (frame) => (this.isHidden || !this.children.includes(frame) ? 0 : block.offsetWidth);
+            frames.forEach((frame) => Object.defineProperty(frame, 'offsetWidth', { get: () => sizeOf(frame) }));
+        }
+    };
+}
+
+/** The players of a block in a panel that has just opened. Each is given by its address or by what its holder has. */
+function playersOf(...given) {
+    const cms = Object.assign(withCmsBlock(), { playerLabel: 'Video player of %1' });
+    const block = { offsetWidth: 600 };
+    const holders = given.map((one) => holderFor(typeof one === 'string' ? { [PLAYER_MARK]: one } : one, block));
+    block.querySelectorAll = () => holders;
+    cms.setUpPlayers(block);
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        browser.observed.forEach(([, run]) => run());
+    };
+    change(600);
+    const addressesNow = () => holders.map(({ children }) => children[0]?.written.src);
+    return { cms, block, holders, addressesNow, open: () => change(600), close: () => change(0) };
+}
+
+const PLAYERS_OWN = { frameborder: '0', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' };
+
+test('@M2MAP-1349 a player is asked for when the panel has been open for a while, and goes when it closes', () => {
+    const { cms, holders, addressesNow, open, close } = playersOf(YOUTUBE, VIMEO);
+    const none = [undefined, undefined];
+    for (const { style, children } of holders) {
+        assert.equal(style.display, 'contents', "the theme's rules for the place of a frame do not find it");
+        assert.deepEqual([children.length, children[0].name], [1, 'iframe'], 'nothing keeps the room of a player');
+        assert.equal(children[0].written.inert, '', 'the Tab key stops at an empty frame');
+    }
+    wait(399);
+    close();
+    wait(1000);
+    assert.deepEqual(addressesNow(), none, 'a pointer that passes asks for a player');
+
+    open();
+    wait(400);
+    assert.deepEqual(
+        holders.map(({ children }) => children[0].written),
+        [
+            { ...PLAYERS_OWN, title: 'Video player of YouTube', src: YOUTUBE },
+            { ...PLAYERS_OWN, title: 'Video player of Vimeo', src: VIMEO }
+        ]
+    );
+    const before = holders.map(({ children }) => children[0]);
+
+    close();
+    assert.deepEqual(addressesNow(), none, 'a player plays on in a closed panel');
+    open();
+    assert.deepEqual(addressesNow(), none);
+    wait(400);
+    assert.deepEqual(addressesNow(), [YOUTUBE, VIMEO]);
+    holders.forEach(({ children }, index) => assert.notEqual(children[0], before[index], 'the frame is the old one'));
+
+    cms.destroy();
+    assert.deepEqual(
+        holders.map(({ children }) => children),
+        [[], []],
+        'a player plays on when its content has gone'
+    );
+    assert.deepEqual(browser.observed, []);
+});
+
+test('@M2MAP-1349 no player comes into a panel that has closed, or whose content has gone', () => {
+    const closed = playersOf(YOUTUBE);
+    // The browser has not said yet that the panel has no size any more.
+    closed.block.offsetWidth = 0;
+    wait(400);
+    assert.deepEqual(closed.addressesNow(), [undefined]);
+    closed.cms.destroy();
+
+    const gone = playersOf(YOUTUBE);
+    gone.cms.destroy();
+    wait(1000);
+    assert.deepEqual(gone.holders[0].children, []);
+});
+
+test('@M2MAP-1349 a player in a place that is hidden is not asked for', () => {
+    const { holders, addressesNow } = playersOf(YOUTUBE, VIMEO);
+    holders[0].isHidden = true;
+    wait(400);
+    assert.deepEqual(addressesNow(), [undefined, VIMEO]);
+});
+
+test('@M2MAP-1349 a panel that closes before its players are asked for keeps the empty frames it has', () => {
+    const { holders, addressesNow, open, close } = playersOf(YOUTUBE);
+    const [frame] = holders[0].children;
+    wait(399);
+    close();
+    assert.equal(holders[0].children[0], frame, 'an empty frame is made anew for nothing');
+
+    frame.setAttribute('src', YOUTUBE);
+    open();
+    close();
+    assert.notEqual(holders[0].children[0], frame, 'a player that an extension put into our frame plays on');
+    assert.deepEqual(addressesNow(), [undefined]);
+});
+
+test('@M2MAP-1349 what an extension shows in the place of a player stays there, and nothing is loaded for it', () => {
+    for (const moment of [0, 400]) {
+        const { cms, holders, addressesNow, open, close } = playersOf(YOUTUBE, VIMEO);
+        wait(moment);
+        const question = part('div', {}, [part('button')]);
+        holders[0].children = [question];
+        wait(400);
+        assert.deepEqual(addressesNow(), [undefined, VIMEO], `control: the player beside it, ${moment} ms`);
+        close();
+        assert.equal(holders[0].children[0], question, `the question has gone, ${moment} ms`);
+        assert.deepEqual(addressesNow(), [undefined, undefined]);
+        open();
+        wait(400);
+        assert.equal(holders[0].children[0], question, `a player is loaded without consent, ${moment} ms`);
+        assert.deepEqual(addressesNow(), [undefined, VIMEO]);
+        cms.destroy();
+        assert.deepEqual(holders[0].children, [], 'the content has gone, and the question has not');
+    }
+});
+
+test('@M2MAP-1349 a frame that an extension has stopped stays, and nothing is loaded for it', () => {
+    const stopped = [
+        ['iframe', { 'data-src': YOUTUBE }],
+        ['iframe', { 'data-src': YOUTUBE, src: 'about:blank' }],
+        ['iframe', { 'data-src': YOUTUBE, src: '' }],
+        ['object', { data: 'about:blank' }]
+    ];
+    for (const [name, attributes] of stopped) {
+        const { cms, holders, open, close } = playersOf(YOUTUBE);
+        wait(400);
+        const frame = part(name, { ...attributes });
+        holders[0].children = [frame];
+        close();
+        open();
+        wait(400);
+        assert.equal(holders[0].children[0], frame, `${name} ${JSON.stringify(attributes)}`);
+        cms.destroy();
+    }
+
+    // The extension has taken the address from the menu's own frame.
+    const { holders, addressesNow, open, close } = playersOf(YOUTUBE);
+    wait(400);
+    const [frame] = holders[0].children;
+    frame.removeAttribute('src');
+    frame.setAttribute('data-src', YOUTUBE);
+    close();
+    open();
+    wait(400);
+    assert.equal(holders[0].children[0], frame, 'the player is loaded without consent');
+    assert.deepEqual(addressesNow(), [undefined]);
+});
+
+test('@M2MAP-1349 what an extension has put in the place of a player goes with the panel, if it can play', () => {
+    const playing = [
+        ['iframe', { src: `${YOUTUBE}&consent=1` }],
+        ['embed', { src: YOUTUBE }],
+        ['object', { data: YOUTUBE }],
+        ['video', {}],
+        ['audio', {}]
+    ];
+    for (const [name, attributes] of playing) {
+        for (const isInBox of [false, true]) {
+            const { cms, holders, addressesNow, open, close } = playersOf(YOUTUBE);
+            wait(400);
+            assert.deepEqual(addressesNow(), [YOUTUBE], 'control: the player is there');
+            const player = part(name, { ...attributes });
+            holders[0].children = [isInBox ? part('div', {}, [part('p'), part('div', {}, [player])]) : player];
+            close();
+            const [frame, ...others] = holders[0].children;
+            assert.deepEqual(
+                [frame.name, frame.written.inert, frame.written.src, others.length],
+                ['iframe', '', undefined, 0],
+                `${name} plays on${isInBox ? ' in its box' : ''}`
+            );
+            open();
+            wait(400);
+            assert.deepEqual(addressesNow(), [YOUTUBE]);
+            cms.destroy();
+        }
+    }
+});
+
+test('@M2MAP-1349 an address that is no player any more gets no frame, and the others do', () => {
+    const { holders, addressesNow } = playersOf(
+        'https://example.org/embed/abc',
+        'https://www.youtube.com/redirect?q=https://example.org',
+        { [PLAYER_MARK]: VIMEO, [WIDTH_MARK]: '100%', [HEIGHT_MARK]: '90' }
+    );
+    wait(400);
+    assert.deepEqual(addressesNow(), [undefined, undefined, VIMEO]);
+    assert.deepEqual(
+        holders.map(({ isRemoved }) => isRemoved),
+        [true, true, false]
+    );
+    assert.deepEqual(holders[2].children[0].written, {
+        ...PLAYERS_OWN,
+        title: 'Video player of Vimeo',
+        src: VIMEO,
+        height: '90'
+    });
+
+    browser.observed = [];
+    playersOf('https://example.org/embed/abc');
+    assert.deepEqual(browser.observed, [], 'a block without a player is watched');
+});
+
+/** The focus is in a frame, as after a click in a player. */
+function focusInFrame() {
+    browser.focused = Object.assign(part('iframe'), { tagName: 'IFRAME' });
+    return browser.focused;
+}
+
+test('@M2MAP-1349 the pointer closes no panel while a player in it has the focus', () => {
+    const { it } = item(root(), 7);
+    hover(it);
+    const frame = focusInFrame();
+    it.canHoverClose();
+    assert.equal(it.open, false, 'control: a frame elsewhere on the page');
+
+    hover(it);
+    it.$root.contains = (other) => other === frame;
+    it.canHoverClose();
+    assert.equal(it.open, true, 'the player is taken from the shopper');
+    browser.focused = part('a');
+    it.canHoverClose();
+    assert.equal(it.open, false);
+});
+
+test('@M2MAP-1349 the content of an open panel stays while a player is loaded in it, whatever has the focus', () => {
+    const r = root();
+    const { it } = item(r, 7);
+    hover(it);
+    r.panelCache[7] = { columns: [] };
+    r.panelCacheTimes[7] = Date.now();
+    browser.later = 6 * 60 * 1000;
+    it.$root.querySelector = (selector) => (selector === `[${PLAYER_MARK}] iframe[src]` ? {} : null);
+    hover(it);
+    assert.deepEqual(r.fetched, [7], 'the panel is asked for again under a video that plays');
+    it.$root.querySelector = () => null;
+    hover(it);
+    assert.deepEqual(r.fetched, [7, 7], 'control: old content is asked for again');
+});
+
+/** The shopper clicks in the player of this item's panel: the window loses the focus to its frame. */
+function play(it) {
+    const frame = focusInFrame();
+    it.$root.contains = (other) => other === frame;
+    it.eventListeners['@blur.window']?.call(it);
+    wait(0);
+}
+
+test('@M2MAP-1349 the first click on the button closes a hovered panel in which the shopper has used a player', () => {
+    const { it } = item(root(), 7);
+    hover(it);
+    play(it);
+    // The click takes the focus out of the player before the button hears of it.
+    browser.focused = null;
+    it.toggle();
+    assert.equal(it.open, false, 'the shopper has to click twice');
+
+    hover(it);
+    it.toggle();
+    assert.equal(it.open, true, 'control: without a player used in this opening the click keeps it open');
+    it.toggle();
+    assert.equal(it.open, false);
+
+    hover(it);
+    it.eventListeners['@blur.window']?.call(it);
+    wait(0);
+    it.toggle();
+    assert.equal(it.open, true, 'control: another window had the shopper, and no player');
+});
+
+test('@M2MAP-1349 a passing pointer replaces no clicked panel while its player has the focus', () => {
+    const r = root();
+    const watched = item(r, 7).it;
+    const passed = item(r, 8).it;
+    const told = [];
+    passed.$root.dispatchEvent = ({ type, bubbles, cancelable }) => {
+        let isRefused = false;
+        told.push([type, bubbles, cancelable]);
+        watched.eventListeners[`@${type}.window`].call(watched, {
+            preventDefault: () => {
+                isRefused = true;
+            }
+        });
+        return !isRefused;
+    };
+    watched.toggle();
+    play(watched);
+    hover(passed);
+    assert.equal(passed.open, false, 'the player is taken from the shopper');
+    assert.deepEqual(told, [['megamenu-item-pointed', true, true]]);
+    passed.toggle();
+    assert.equal(passed.open, true, 'a click on the other item does nothing');
+    passed.close();
+
+    browser.focused = null;
+    hover(passed);
+    assert.equal(passed.open, true, 'control: the focus has left the player');
+    passed.close();
+    watched.close();
+
+    hover(watched);
+    play(watched);
+    hover(passed);
+    assert.equal(passed.open, true, 'control: a panel that hovering opened');
+});
+
+test('@M2MAP-1349 the menu has the name of a player from the page', () => {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: { playerLabel: 'Video player of %1' }, querySelectorAll: () => [] };
+    r.init();
+    assert.equal(r.playerLabel, 'Video player of %1');
+    r.$root.dataset = {};
+    r.init();
+    assert.equal(r.playerLabel, '%1');
 });
 
 const LIBRARY = 'https://maps.googleapis.com/maps/api/js?v=3.56&key=abc';
@@ -2784,10 +3299,10 @@ function afterBlock(content, rest, mapLibrary = '') {
     return 'a panel';
 }
 
-const PLAYER = '<div data-content-type="video"><iframe src="https://www.youtube.com/embed/a"></iframe></div>';
+const FRAME = '<div data-content-type="video"><iframe src="https://example.org/embed/a"></iframe></div>';
 
 test('@M2MAP-1252 a block with nothing but what the menu takes out makes the item a link', () => {
-    for (const content of [PLAYER, '<svg><path d="M0 0"/></svg>', '<SCRIPT>a()</SCRIPT>']) {
+    for (const content of [FRAME, '<svg><path d="M0 0"/></svg>', '<SCRIPT>a()</SCRIPT>']) {
         assert.equal(afterBlock(content, { text: ' \n' }), 'a link', content);
     }
 });
@@ -2806,18 +3321,27 @@ test('@M2MAP-1252 a block that has something beside it keeps the button', () => 
         "a picture in Page Builder's rule": { css: '#html-body [data-pb-style=A1]{background-image:url(/a.jpg)}' }
     };
     for (const [name, rest] of Object.entries(cases)) {
-        assert.equal(afterBlock(PLAYER, rest), 'a panel', name);
+        assert.equal(afterBlock(FRAME, rest), 'a panel', name);
     }
+});
+
+test('@M2MAP-1349 a block with only a player of YouTube or Vimeo keeps the button', () => {
+    const content = `<div data-content-type="video"><iframe src="${YOUTUBE}"></iframe></div>`;
+    const place = (parent = null) => piece('span', {}, parent);
+    assert.equal(afterBlock(content, { others: [place()] }), 'a link', 'control: an element without a player');
+    const player = place();
+    player.setAttribute(PLAYER_MARK, YOUTUBE);
+    assert.equal(afterBlock(content, { others: [player] }), 'a panel');
 });
 
 test('@M2MAP-1252 a box of the merchant is empty when all that it held was taken out', () => {
     const box = piece('section', { classes: 'video-container', id: 'film' });
     const inner = piece('div', { classes: 'ratio' }, box);
     const rest = { others: [box, inner], unseen: [piece('iframe', {}, inner)] };
-    assert.equal(afterBlock(PLAYER, rest), 'a link');
+    assert.equal(afterBlock(FRAME, rest), 'a link');
 
     const other = piece('div', { classes: 'promo-tile' });
-    assert.equal(afterBlock(PLAYER, { ...rest, others: [box, inner, other] }), 'a panel', 'one that was empty before');
+    assert.equal(afterBlock(FRAME, { ...rest, others: [box, inner, other] }), 'a panel', 'one that was empty before');
 });
 
 test('@M2MAP-1252 a box with a class stays when it held a script or a drawing, as on the server', () => {
@@ -2859,7 +3383,7 @@ test('@M2MAP-1252 a name by which a style can fill an empty box counts as it doe
         ['a link', 'elements without a name', piece('h2')]
     ];
     for (const [expected, name, one] of cases) {
-        assert.equal(afterBlock(PLAYER, { others: [one] }), expected, name);
+        assert.equal(afterBlock(FRAME, { others: [one] }), expected, name);
     }
 });
 

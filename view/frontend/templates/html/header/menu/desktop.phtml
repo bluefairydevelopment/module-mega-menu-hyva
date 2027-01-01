@@ -101,6 +101,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-video-script="<?=
         $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax-video.min.js'))
     ?>"
+    data-player-label="<?= $escaper->escapeHtmlAttr(__('Video player of %1')) ?>"
     <?php endif; ?>
     <?php if ($mapLibrary !== '' && $menuSettings->hasPanelQuery()): ?>
     data-map-library="<?= $escaper->escapeUrl($mapLibrary) ?>"
@@ -528,8 +529,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
     // How long the pointer has to stay on an item: one that only crosses the bar opens and fetches nothing.
     const HOVER_DELAY_MS = 120;
-    // Starting a video background or a map makes the first contact with YouTube, Vimeo or Google. A slow pointer on its
-    // way along the bar opens panels too, so a panel has to be open for this long.
+    // Starting a video background, a player or a map makes the first contact with YouTube, Vimeo or Google. A slow
+    // pointer on its way along the bar opens panels too, so a panel has to be open for this long.
     const CONTACT_DELAY_MS = 400;
     // How long a slide has to be seen before its video starts: a jump to another slide scrolls past those between.
     const SLIDE_DELAY_MS = 250;
@@ -543,9 +544,23 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const FILM_PARTS = 'video, audio, video source, audio source, track';
     const HELD_ATTRIBUTES = ['autoplay', 'poster', 'src'];
     const HELD = 'data-megamenu-';
-    // Players, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
+    // The players that a panel shows, in Page Builder's element for a video or typed as HTML: where they are, and what
+    // the path of their address is there. Every other frame in a block is refused.
+    const VIDEO_PLAYERS = [
+        { name: 'YouTube', origin: 'https://www.youtube.com', path: /^\/embed\/[\w-]+$/ },
+        { name: 'YouTube', origin: 'https://www.youtube-nocookie.com', path: /^\/embed\/[\w-]+$/ },
+        { name: 'Vimeo', origin: 'https://player.vimeo.com', path: /^\/video\/\d+$/ }
+    ];
+    // On the element that holds the place of a player: its address, and its width and height if they are typed as
+    // numbers. Nothing else of the block's frame is kept.
+    const HELD_PLAYER = 'data-megamenu-player';
+    const PLAYER_SIDES = ['width', 'height'];
+    const PLAYER_SIZE = /^\d{1,4}$/;
+    // The address of a frame that shows nothing.
+    const NO_ADDRESS = /^\s*(about:blank|$)/i;
+    // Frames, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
     // have; and the mark that showsNothing() gives, in its own copy of the block, to each element round one.
-    const PLAYERS_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
+    const FRAMES_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
     const EMPTIED = 'data-megamenu-emptied';
     // A block in which the server can have counted something that a panel does not show.
     const MAY_BE_UNSEEN = /<(?:script|iframe|frame|object|embed|svg|math)\b|\bdata-content-type=["']?map\b/i;
@@ -607,12 +622,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             mapLibrary: '',
             mapStyle: '',
             phoneLabel: '',
+            // The name of a player for screen readers, with %1 for YouTube or Vimeo.
+            playerLabel: '',
             loadingText: '',
             // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
             // login, a logout, the currency and the store view; the group is the one the page was made for.
             pageVersion: '',
             pageGroup: '',
-            // How often the shopper has left this window: they may have signed in or out in another one meanwhile.
+            // How often the shopper has left this window: they may have signed in or out in another one meanwhile. A
+            // click into a frame, such as a player, counts too: that costs one request past the caches, and the
+            // content stays right.
             departures: 0,
             // The number of departures for which the session is known to be the page's. None for a page opened behind.
             knownVisit: -1,
@@ -623,6 +642,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 this.mapLibrary = this.$root.dataset.mapLibrary || '';
                 this.mapStyle = this.$root.dataset.mapStyle || '';
                 this.phoneLabel = this.$root.dataset.phoneLabel || '';
+                this.playerLabel = this.$root.dataset.playerLabel || '%1';
                 this.pageVersion = this.$root.dataset.pageVersion || '';
                 this.pageGroup = this.$root.dataset.customerGroup || '';
                 if (this.pageVersion && document.hasFocus()) {
@@ -751,6 +771,20 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             hasPanelError(itemId) {
                 return this.graphqlPath === '' || !!this.panelErrors[itemId];
             },
+            // The address of a player of YouTube or Vimeo as the browser reads it, or nothing for any other address.
+            // The whole origin is compared, so a host that only looks alike, another port and another scheme are
+            // refused, and so are a name or password, a relative address, and other pages of these hosts.
+            playerAddress(address) {
+                let url = null;
+                try {
+                    url = new URL(address);
+                } catch (error) {
+                    return '';
+                }
+                const isPlayer = url.username === '' && url.password === ''
+                    && VIDEO_PLAYERS.some(({ origin, path }) => url.origin === origin && path.test(url.pathname));
+                return isPlayer ? url.href : '';
+            },
             // Strips inline event handlers, script elements, and javascript: hrefs from admin CMS HTML.
             // Alpine's x-html does not execute script elements, but on* attributes on injected
             // (Never write the tag itself in this script: Hyvä's CSP helper gives its nonce to the
@@ -764,6 +798,26 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // and fire onerror before this function could strip the handler.
                 // The tag of the body first: a style before any other content would go to the head and be lost.
                 const root = new DOMParser().parseFromString('<body>' + String(html), 'text/html').body;
+                // Of the frame of a player only the checked address and size stay, on an element that holds its place.
+                // The menu makes the frame itself (setUpPlayers), and every frame of the block is removed below.
+                [HELD_PLAYER, ...PLAYER_SIDES.map(side => HELD_PLAYER + '-' + side)].forEach(name => {
+                    root.querySelectorAll('[' + name + ']').forEach(el => el.removeAttribute(name));
+                });
+                root.querySelectorAll('iframe').forEach(frame => {
+                    const address = this.playerAddress(frame.getAttribute('src'));
+                    if (!address) {
+                        return;
+                    }
+                    const holder = document.createElement('span');
+                    holder.setAttribute(HELD_PLAYER, address);
+                    PLAYER_SIDES.forEach(side => {
+                        const size = frame.getAttribute(side) || '';
+                        if (PLAYER_SIZE.test(size)) {
+                            holder.setAttribute(HELD_PLAYER + '-' + side, size);
+                        }
+                    });
+                    frame.replaceWith(holder);
+                });
                 // Hardening. Remove elements that execute or re-parse
                 // into script: <template>/<svg>/<math> content is not walked by
                 // querySelectorAll('*'), so on* handlers nested there would survive
@@ -824,8 +878,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 return root.innerHTML;
             },
             // True for a panel in which nothing is seen. The server leaves out a CMS block that shows nothing, but it
-            // cannot know what this menu takes out, such as a player of YouTube, or that the store has no key for a
-            // map. In doubt there is something.
+            // cannot know what this menu takes out, such as a frame of another site, or that the store has no key for
+            // a map. In doubt there is something.
             showsNothing(panel) {
                 if (panel.columns.some(column => column.items.length > 0)) {
                     return false;
@@ -839,7 +893,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 const read = (text) => new DOMParser().parseFromString('<body>' + text, 'text/html').body;
                 const stored = read(html);
-                stored.querySelectorAll(PLAYERS_AND_MAPS).forEach(el => {
+                stored.querySelectorAll(FRAMES_AND_MAPS).forEach(el => {
                     for (let box = el.parentElement; box; box = box.parentElement) {
                         box.setAttribute(EMPTIED, '');
                     }
@@ -854,11 +908,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     && Array.from(left.querySelectorAll('*')).every(el => this.isEmptyBox(el));
             },
             // Whether an element without a text shows nothing by itself. One with a class or an id of the merchant can
-            // be filled by a style of the theme, unless it was there for a player or a map.
+            // be filled by a style of the theme, unless it was there for a frame or a map.
             isEmptyBox(el) {
                 const { contentType, videoSrc, backgroundImages } = el.dataset;
-                if (!el.matches(BOX) || videoSrc || /[^{}[\]\s]/.test(backgroundImages || '')
-                    || PICTURE.test(el.getAttribute('style') || '')) {
+                if (!el.matches(BOX) || el.hasAttribute(HELD_PLAYER) || videoSrc
+                    || /[^{}[\]\s]/.test(backgroundImages || '') || PICTURE.test(el.getAttribute('style') || '')) {
                     return false;
                 }
                 if (contentType === 'map') {
@@ -1053,9 +1107,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             open: false,
             // True while the panel is open because the pointer hovered the item.
             hoverOpened: false,
+            // True once the shopper has used a player in the panel since hovering opened it.
+            hasWatched: false,
             // The timer of an item the pointer has just reached.
             hoverTimer: 0,
-            // True while a scrolled panel waits for the next frame: it is measured once per frame.
+            // True while the panel waits for the browser's next frame: see placeSoon().
             placing: false,
             // The category whose panel this item opens, from data-panel-item-id; 0 without a panel.
             panelItemId: 0,
@@ -1077,18 +1133,40 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 if (this.holdsFocus(this.$root.parentElement)) {
                     return;
                 }
-                // The pointer comes back to an open panel with the plain links: they stay under it.
-                if (this.open && this.panelFailed()) {
+                // The pointer comes back to an open panel with the plain links, or with a player: they stay under it,
+                // also when the content is old by now.
+                if (this.open && (this.panelFailed() || this.holdsPlayer())) {
+                    return;
+                }
+                // Another item can object: see keepsWatching().
+                const pointed = new CustomEvent('megamenu-item-pointed', { bubbles: true, cancelable: true });
+                if (!this.$root.dispatchEvent(pointed)) {
                     return;
                 }
                 this.canHoverOpen();
                 this.requestPanel();
             },
-            // True while a panel in this element, or a link in it, holds the keyboard focus. A clicked link does not count.
+            // True while a panel in this element, or a link in it, holds the keyboard focus. A clicked link does not
+            // count, and neither does a frame: whether it matches differs between browsers.
             holdsFocus(element) {
                 return element.querySelector(
-                    '[data-megamenu-panel]:focus-visible, [data-megamenu-panel] :focus-visible'
+                    '[data-megamenu-panel]:focus-visible, [data-megamenu-panel] :focus-visible:not(iframe)'
                 ) !== null;
+            },
+            // True while the focus is in a player of this panel, as after a click on Play. The page hears nothing of
+            // what the shopper does there.
+            hasPlayerInUse() {
+                const focused = document.activeElement;
+                return focused !== null && focused.tagName === 'IFRAME' && this.$root.contains(focused);
+            },
+            // True while a player is loaded in this panel, whether the shopper uses it or not.
+            holdsPlayer() {
+                return this.$root.querySelector('[' + HELD_PLAYER + '] iframe[src]') !== null;
+            },
+            // True while the shopper uses a player in a panel that a click or a key has opened. A pointer that passes
+            // over another item does not replace that one. It does replace a panel that hovering opened.
+            keepsWatching() {
+                return this.open && !this.hoverOpened && this.hasPlayerInUse();
             },
             // One panel is open at a time: the other items close on this event.
             closeOthers() {
@@ -1169,21 +1247,35 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     this.placePanel(panel);
                 }
             },
+            // Places the open panel once for all that changes before the browser draws it again. What changes after
+            // that asks anew, and a panel that has closed by then is left alone.
+            placeSoon() {
+                if (this.open && !this.placing) {
+                    this.placing = true;
+                    requestAnimationFrame(() => {
+                        this.placing = false;
+                        this.placeOpenPanel();
+                    });
+                }
+            },
             toggle() {
                 clearTimeout(this.hoverTimer);
                 // A pointer reaching the chevron has already opened the panel by hovering the
-                // item; that click means "keep it open", not "close it" (as on Luma).
-                if (this.open && this.hoverOpened) {
+                // item; that click means "keep it open", not "close it" (as on Luma). Once the shopper
+                // has used a player in it, the click means "close it".
+                if (this.open && this.hoverOpened && !this.hasWatched) {
                     this.hoverOpened = false;
                     return;
                 }
-                this.open = !this.open;
+                if (this.open) {
+                    this.close();
+                    return;
+                }
+                this.open = true;
                 // Opened by the chevron alone: hovering fetched nothing, so ask for the content
                 // (keyboard-only users otherwise saw the skeleton for ever). A no-op when loaded.
-                if (this.open) {
-                    this.closeOthers();
-                    this.requestPanel();
-                }
+                this.closeOthers();
+                this.requestPanel();
             },
             close() {
                 clearTimeout(this.hoverTimer);
@@ -1218,13 +1310,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 if (HOVER_MEDIA.matches && !this.open) {
                     this.open = true;
                     this.hoverOpened = true;
+                    this.hasWatched = false;
                     this.closeOthers();
                 }
             },
-            // The pointer closes only what it opened, and never a panel somebody is tabbing through.
+            // The pointer closes only what it opened, and never a panel somebody is tabbing through or watching.
             canHoverClose() {
                 clearTimeout(this.hoverTimer);
-                if (HOVER_MEDIA.matches && this.hoverOpened && !this.holdsFocus(this.$root)) {
+                const isInUse = this.holdsFocus(this.$root) || this.hasPlayerInUse();
+                if (HOVER_MEDIA.matches && this.hoverOpened && !isInUse) {
                     this.close();
                 }
             },
@@ -1235,6 +1329,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         this.hoverOpened = false;
                     }
                 },
+                // The window loses the focus to a player, too. Some browsers name the new element a moment later.
+                ['@blur.window']() {
+                    setTimeout(() => {
+                        this.hasWatched = this.hasWatched || (this.open && this.hasPlayerInUse());
+                    }, 0);
+                },
+                ['@megamenu-item-pointed.window'](event) {
+                    if (this.keepsWatching()) {
+                        event.preventDefault();
+                    }
+                },
                 ['@megamenu-item-opened.window'](event) {
                     if (!this.$root.contains(event.target)) {
                         this.close();
@@ -1243,9 +1348,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 ['@resize.window']() {
                     this.placeOpenPanel();
                 },
-                // A picture without a stated size makes the panel wider when it arrives.
+                // A picture without a stated size makes the panel wider when it arrives. Many can arrive together.
                 ['@load.capture']() {
-                    this.placeOpenPanel();
+                    this.placeSoon();
                 },
                 // Buttons and a slider in a CMS block have got their size.
                 ['@megamenu-content-changed']() {
@@ -1253,13 +1358,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 },
                 // A sticky header moves against the window while the page scrolls.
                 ['@scroll.window.passive']() {
-                    if (this.open && !this.placing) {
-                        this.placing = true;
-                        requestAnimationFrame(() => {
-                            this.placing = false;
-                            this.placeOpenPanel();
-                        });
-                    }
+                    this.placeSoon();
                 }
             }
         };
@@ -1270,7 +1369,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopPanel() {
         return {
             panel: null,
-            // What ends the videos and maps of the block.
+            // What ends the videos, players and maps of the block.
             endings: [],
             init() {
                 this.panel = this.panelCache[this.panelItemId] || null;
@@ -1314,6 +1413,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     .forEach(place => this.setUpHover(place));
                 block.querySelectorAll('[data-background-images]').forEach(place => this.showPicture(place));
                 this.setUpFilms(block);
+                this.setUpPlayers(block);
                 this.setUpMaps(block);
                 this.setUpVideos(block);
                 block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
@@ -1552,6 +1652,85 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         stop();
                     }
                 }), stop);
+            },
+            // The players of YouTube and Vimeo. Each is asked for a moment after its panel has opened, unless its place
+            // is hidden, and goes when the panel closes, because nobody can tell the player in a frame of another site
+            // to stop: it begins anew at the next opening. An empty frame keeps its room meanwhile. The frame is a new
+            // one each time: another address for the old one would be a step for the browser's Back button.
+            // The element that holds it stays. An extension that asks for consent can put something else in there: its
+            // question stays, and the menu loads nothing there; a player of its own goes, too, when the panel closes.
+            // For the theme's styles the element makes no box of its own.
+            setUpPlayers(block) {
+                const players = [...block.querySelectorAll('[' + HELD_PLAYER + ']')].map(holder => {
+                    const read = name => holder.getAttribute(name) || '';
+                    const sizes = PLAYER_SIDES.map(side => [side, read(HELD_PLAYER + '-' + side)]);
+                    return {
+                        holder,
+                        // Checked again: the page can have changed the element since the block was cleaned.
+                        address: this.playerAddress(read(HELD_PLAYER)),
+                        sizes: sizes.filter(([, size]) => PLAYER_SIZE.test(size)),
+                        frame: null
+                    };
+                }).filter(({ holder, address }) => {
+                    if (!address) {
+                        holder.remove();
+                    }
+                    return address !== '';
+                });
+                if (players.length === 0) {
+                    return;
+                }
+                const put = (player, isLoaded) => {
+                    player.frame = this.playerFrame(player, isLoaded);
+                    player.holder.replaceChildren(player.frame);
+                };
+                const canPlay = ({ holder }) => {
+                    const addresses = (names, attribute) => [...holder.querySelectorAll(names)]
+                        .map(el => el.getAttribute(attribute) || '');
+                    return holder.querySelectorAll('video, audio').length > 0
+                        || [...addresses('iframe, embed', 'src'), ...addresses('object', 'data')]
+                            .some(address => !NO_ADDRESS.test(address));
+                };
+                const empty = () => players.filter(canPlay).forEach(player => put(player, false));
+                // Nothing but our empty frame is there. One that was loaded is not empty, even without its address.
+                const isWaiting = ({ holder, frame }) => holder.children.length === 1
+                    && holder.children[0] === frame && frame.hasAttribute('inert');
+                players.forEach(player => {
+                    player.holder.style.display = 'contents';
+                    put(player, false);
+                });
+                let timer = 0;
+                const load = () => players.filter(player => isWaiting(player) && player.frame.offsetWidth > 0)
+                    .forEach(player => put(player, true));
+                this.endings.push(this.watchPanel(block, false, isShown => {
+                    clearTimeout(timer);
+                    if (isShown) {
+                        timer = setTimeout(load, CONTACT_DELAY_MS);
+                    } else {
+                        empty();
+                    }
+                }), () => {
+                    clearTimeout(timer);
+                    players.forEach(({ holder }) => holder.replaceChildren());
+                });
+            },
+            // A frame for a player, with the attributes that Page Builder gives one, a name for screen readers, and the
+            // address of the store alone for the player to see, which YouTube asks for; or an empty one of the same
+            // size, which the Tab key passes over.
+            playerFrame({ address, sizes }, isLoaded) {
+                const { name } = VIDEO_PLAYERS.find(({ origin }) => address.startsWith(origin + '/'));
+                const frame = document.createElement('iframe');
+                frame.setAttribute('frameborder', '0');
+                sizes.forEach(([side, size]) => frame.setAttribute(side, size));
+                if (isLoaded) {
+                    frame.setAttribute('allowfullscreen', '');
+                    frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                    frame.setAttribute('title', this.playerLabel.replace('%1', name));
+                    frame.setAttribute('src', address);
+                } else {
+                    frame.setAttribute('inert', '');
+                }
+                return frame;
             },
             // Page Builder's maps. Google is asked for its library a moment after a panel with a map has opened, and a
             // map is made in the open panel, where it has a size. One without a place, or in a store without a key for
