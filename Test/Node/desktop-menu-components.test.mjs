@@ -230,6 +230,7 @@ function part(name, attributes = {}, children = []) {
         },
         removeAttribute: (key) => delete attributes[key],
         hasAttribute: (key) => key in attributes,
+        getAttribute: (key) => attributes[key] ?? null,
         append(...added) {
             this.children = [...this.children, ...added];
         },
@@ -2377,6 +2378,11 @@ test('@M2MAP-1349 a player that is typed keeps its size, if that is a number', (
     }
 });
 
+/** All that is in this element, however deep, and has one of these names. */
+function within({ children }, names) {
+    return children.flatMap((child) => [...(names.includes(child.name) ? [child] : []), ...within(child, names)]);
+}
+
 /** An element that holds the place of a player. A frame in it is as wide as the panel, if it can be seen at all. */
 function holderFor(attributes, block) {
     return {
@@ -2384,7 +2390,10 @@ function holderFor(attributes, block) {
         style: {},
         isHidden: false,
         isRemoved: false,
-        getAttribute: (name) => attributes[name] ?? null,
+        querySelectorAll(selector) {
+            assert.match(selector, /^[a-z]+(, [a-z]+)*$/, 'this stand-in finds elements by their names only');
+            return within(this, selector.split(', '));
+        },
         remove() {
             this.isRemoved = true;
         },
@@ -2490,16 +2499,86 @@ test('@M2MAP-1349 a panel that closes before its players are asked for keeps the
     assert.deepEqual(addressesNow(), [undefined]);
 });
 
-test('@M2MAP-1349 what an extension has put in the place of a player goes when the panel closes', () => {
+test('@M2MAP-1349 what an extension shows in the place of a player stays there, and nothing is loaded for it', () => {
+    for (const moment of [0, 400]) {
+        const { cms, holders, addressesNow, open, close } = playersOf(YOUTUBE, VIMEO);
+        wait(moment);
+        const question = part('div', {}, [part('button')]);
+        holders[0].children = [question];
+        wait(400);
+        assert.deepEqual(addressesNow(), [undefined, VIMEO], `control: the player beside it, ${moment} ms`);
+        close();
+        assert.equal(holders[0].children[0], question, `the question has gone, ${moment} ms`);
+        assert.deepEqual(addressesNow(), [undefined, undefined]);
+        open();
+        wait(400);
+        assert.equal(holders[0].children[0], question, `a player is loaded without consent, ${moment} ms`);
+        assert.deepEqual(addressesNow(), [undefined, VIMEO]);
+        cms.destroy();
+        assert.deepEqual(holders[0].children, [], 'the content has gone, and the question has not');
+    }
+});
+
+test('@M2MAP-1349 a frame that an extension has stopped stays, and nothing is loaded for it', () => {
+    const stopped = [
+        ['iframe', { 'data-src': YOUTUBE }],
+        ['iframe', { 'data-src': YOUTUBE, src: 'about:blank' }],
+        ['iframe', { 'data-src': YOUTUBE, src: '' }],
+        ['object', { data: 'about:blank' }]
+    ];
+    for (const [name, attributes] of stopped) {
+        const { cms, holders, open, close } = playersOf(YOUTUBE);
+        wait(400);
+        const frame = part(name, { ...attributes });
+        holders[0].children = [frame];
+        close();
+        open();
+        wait(400);
+        assert.equal(holders[0].children[0], frame, `${name} ${JSON.stringify(attributes)}`);
+        cms.destroy();
+    }
+
+    // The extension has taken the address from the menu's own frame.
     const { holders, addressesNow, open, close } = playersOf(YOUTUBE);
     wait(400);
-    assert.deepEqual(addressesNow(), [YOUTUBE], 'control: the player is there');
-    holders[0].children = [part('iframe', { src: `${YOUTUBE}&consent=1` })];
+    const [frame] = holders[0].children;
+    frame.removeAttribute('src');
+    frame.setAttribute('data-src', YOUTUBE);
     close();
-    assert.deepEqual(addressesNow(), [undefined], 'the player of the extension plays on');
     open();
     wait(400);
-    assert.deepEqual(addressesNow(), [YOUTUBE]);
+    assert.equal(holders[0].children[0], frame, 'the player is loaded without consent');
+    assert.deepEqual(addressesNow(), [undefined]);
+});
+
+test('@M2MAP-1349 what an extension has put in the place of a player goes with the panel, if it can play', () => {
+    const playing = [
+        ['iframe', { src: `${YOUTUBE}&consent=1` }],
+        ['embed', { src: YOUTUBE }],
+        ['object', { data: YOUTUBE }],
+        ['video', {}],
+        ['audio', {}]
+    ];
+    for (const [name, attributes] of playing) {
+        for (const isInBox of [false, true]) {
+            const { cms, holders, addressesNow, open, close } = playersOf(YOUTUBE);
+            wait(400);
+            assert.deepEqual(addressesNow(), [YOUTUBE], 'control: the player is there');
+            const player = part(name, { ...attributes });
+            holders[0].children = [isInBox ? part('div', {}, [part('p'), part('div', {}, [player])]) : player];
+            close();
+            const [frame, ...others] = holders[0].children;
+            assert.deepEqual(
+                [frame.name, frame.written.inert, frame.written.src, others.length],
+                ['iframe', '', undefined, 0],
+                `${name} plays on${isInBox ? ' in its box' : ''}`
+            );
+            open();
+            wait(400);
+            assert.deepEqual(addressesNow(), [YOUTUBE]);
+            cms.destroy();
+        }
+    }
 });
 
 test('@M2MAP-1349 an address that is no player any more gets no frame, and the others do', () => {
