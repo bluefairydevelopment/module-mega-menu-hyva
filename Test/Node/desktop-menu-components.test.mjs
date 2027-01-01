@@ -229,6 +229,7 @@ function part(name, attributes = {}, children = []) {
             attributes[key] = value;
         },
         removeAttribute: (key) => delete attributes[key],
+        hasAttribute: (key) => key in attributes,
         append(...added) {
             this.children = [...this.children, ...added];
         },
@@ -504,17 +505,17 @@ test('a panel that scrolls is no stop of the Tab key, and is not closed while it
     assert.equal(it.open, true);
 });
 
-test('resizing and a picture that arrives place the open panel again, and only that', () => {
+test('resizing and a block that has got its sizes place the open panel again, and only that', () => {
     const { it } = item(root(), 5);
     const seen = [];
     it.placePanel = (el) => seen.push(el);
     it.$root.querySelector = () => 'panel-div';
-    const events = ['@resize.window', '@load.capture', '@megamenu-content-changed'];
+    const events = ['@resize.window', '@megamenu-content-changed'];
     events.forEach((name) => it.eventListeners[name].call(it));
     assert.deepEqual(seen, []);
     it.open = true;
     events.forEach((name) => it.eventListeners[name].call(it));
-    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
+    assert.deepEqual(seen, ['panel-div', 'panel-div']);
 });
 
 test('scrolling places the open panel once for each picture the screen draws', () => {
@@ -535,6 +536,60 @@ test('scrolling places the open panel once for each picture the screen draws', (
     scroll();
     nextFrame();
     assert.deepEqual(seen, ['panel-div', 'panel-div']);
+});
+
+test('@M2MAP-1349 pictures and frames that arrive place the open panel once for each picture the screen draws', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const arrives = () => it.eventListeners['@load.capture'].call(it);
+    const scroll = () => it.eventListeners['@scroll.window.passive'].call(it);
+    arrives();
+    assert.equal(frames.length, 0, 'a closed panel needs no frame');
+    it.open = true;
+    arrives();
+    arrives();
+    scroll();
+    assert.deepEqual(seen, [], 'measured for each one that arrives');
+    assert.equal(frames.length, 1, 'scrolling measures once more');
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div']);
+    // One that arrives while the panel is measured is not forgotten.
+    it.placePanel = (el) => {
+        seen.push(el);
+        if (seen.length === 2) {
+            arrives();
+        }
+    };
+    arrives();
+    nextFrame();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div'], 'the last one is not followed by a measurement');
+});
+
+test('@M2MAP-1349 a measurement that comes after the panel has closed or gone does nothing', () => {
+    const { it } = item(root(), 5);
+    const seen = [];
+    it.placePanel = (el) => seen.push(el);
+    it.$root.querySelector = () => 'panel-div';
+    const arrives = () => it.eventListeners['@load.capture'].call(it);
+    it.open = true;
+    arrives();
+    it.close();
+    nextFrame();
+    assert.deepEqual(seen, [], 'a closed panel is measured');
+
+    it.open = true;
+    arrives();
+    it.$root.querySelector = () => null;
+    nextFrame();
+    assert.deepEqual(seen, [], 'a panel that has gone is measured');
+
+    it.$root.querySelector = () => 'panel-div';
+    arrives();
+    nextFrame();
+    assert.deepEqual(seen, ['panel-div'], 'the next opening is not measured any more');
 });
 
 test('the pointer closes only a panel it opened, and none that holds the keyboard focus', () => {
@@ -2419,6 +2474,20 @@ test('@M2MAP-1349 a player in a place that is hidden is not asked for', () => {
     holders[0].isHidden = true;
     wait(400);
     assert.deepEqual(addressesNow(), [undefined, VIMEO]);
+});
+
+test('@M2MAP-1349 a panel that closes before its players are asked for keeps the empty frames it has', () => {
+    const { holders, addressesNow, open, close } = playersOf(YOUTUBE);
+    const [frame] = holders[0].children;
+    wait(399);
+    close();
+    assert.equal(holders[0].children[0], frame, 'an empty frame is made anew for nothing');
+
+    frame.setAttribute('src', YOUTUBE);
+    open();
+    close();
+    assert.notEqual(holders[0].children[0], frame, 'a player that an extension put into our frame plays on');
+    assert.deepEqual(addressesNow(), [undefined]);
 });
 
 test('@M2MAP-1349 what an extension has put in the place of a player goes when the panel closes', () => {

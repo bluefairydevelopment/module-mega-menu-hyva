@@ -25,14 +25,19 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 #[CoversNothing]
 class ThePageIsReadyForPlayersOfVideosTest extends AbstractController
 {
-    /** A page of a store with the mega menu in Hyvä's theme. */
+    /** A player as Page Builder stores it. */
+    private const PLAYER = '<div data-content-type="video" data-appearance="default" data-element="main">'
+        . '<iframe frameborder="0" allowfullscreen src="https://www.youtube.com/embed/m1349video"'
+        . ' data-element="video"></iframe></div>';
+
+    /** A page of a store with the mega menu in Hyvä's theme, and one item, whose panel has a player. */
     private function openPage(): string
     {
         ThemeOfTheStore::set(ThemeOfTheStore::HYVA);
         $theme = $this->_objectManager->get(ThemeCollectionFactory::class)->create()
             ->getThemeByFullPath(ThemeOfTheStore::HYVA);
         $this->_objectManager->get(DesignInterface::class)->setDesignTheme($theme, 'frontend');
-        StorefrontMenu::create();
+        StorefrontMenu::createWithOnlyABlock(self::PLAYER);
         $this->dispatch('/');
         $body = (string) $this->getResponse()->getBody();
         self::assertStringContainsString('x-data="megaMenuDesktop"', $body, 'control: the mega menu is not there');
@@ -49,7 +54,14 @@ class ThePageIsReadyForPlayersOfVideosTest extends AbstractController
             substr_count(html_entity_decode($body), 'data-player-label="Video player of %1"'),
             'the name is not there'
         );
-        self::assertSame(0, preg_match('/<iframe\b/i', $body), 'a page has a frame before a panel is open');
+        self::assertMatchesRegularExpression(
+            '/\sdata-panel-item-id="[1-9]\d*"/',
+            $body,
+            'control: no item has a panel, so there is no player to leave out'
+        );
+        self::assertMatchesRegularExpression('/<iframe\b/i', self::PLAYER, 'control: a frame would not be found');
+        self::assertDoesNotMatchRegularExpression('/<iframe\b/i', $body, 'a frame before a panel is open');
+        self::assertStringNotContainsString('m1349video', $body, 'the address of the player is on the page');
     }
 
     /**

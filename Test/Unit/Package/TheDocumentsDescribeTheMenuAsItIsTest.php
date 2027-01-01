@@ -249,6 +249,28 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         );
     }
 
+    /** M2MAP-1349: a shop in another language has to translate the texts that Hyvä does not have. */
+    public function testTheReadmeNamesTheTextsToTranslate(): void
+    {
+        // Hyvä's own menu and sliders have these, so the theme's translation has them too.
+        $hyvas = ['Close menu', 'Main menu', 'Open menu', 'Press to skip carousel', 'See all %1'];
+        $texts = [];
+        foreach (['desktop.phtml', 'mobile.phtml'] as $template) {
+            $menu = $this->read(self::TEMPLATES . $template);
+            $count = preg_match_all("/__\(\s*'([^']+)'/", $menu, $found);
+            self::assertSame(preg_match_all('/\b__\(/', $menu), $count, 'a text is written in another way');
+            array_push($texts, ...$found[1]);
+        }
+        $own = array_values(array_diff(array_unique($texts), $hyvas));
+        sort($own);
+
+        $isFound = preg_match('/### Translations (.*?) ---/', $this->read('README.md'), $section);
+        self::assertSame(1, $isFound, 'the README says nothing of translations');
+        preg_match_all('/- `([^`]+)`/', $section[1], $named);
+        sort($named[1]);
+        self::assertSame($own, $named[1]);
+    }
+
     /** The labels of the core module's forms, which are not in this package. */
     public function testNoDocumentGivesAFieldANameTheAdminDoesNotShow(): void
     {
