@@ -195,6 +195,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         // button: two tab stops, two targets). Its category page is the panel's first
                         // link, "See all <Category>", as on the mobile menu.
                         $isToggle = $hasPanel || !empty($childData);
+                        // Whether its panel shows anything can depend on a widget, whose products are known only once
+                        // the panel has been asked for. If it is empty then, the item becomes the link it would have
+                        // been without a panel.
+                        $canBecomeLink = $hasPanel && $childLinks === [];
                         $labelHtml = '';
                         if ($labelText !== '') {
                             $resolvedLabelColor = $labelColor !== '' ? $labelColor : '#2563eb';
@@ -222,6 +226,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                     type="button"
                                     class="level-0 group flex items-center gap-1 py-2 px-1 rounded aria-[current=page]:font-medium"
                                     @click="toggle"
+                                    <?php if ($canBecomeLink): ?>
+                                    x-effect="becomeLink"
+                                    <?php endif; ?>
                                     :aria-expanded="open"
                                     aria-expanded="false"
                                     aria-controls="<?= $escaper->escapeHtmlAttr($controlsId) ?>"
@@ -235,6 +242,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                         ['aria-hidden' => 'true']
                                     ) ?>
                                 </button>
+                                <?php if ($canBecomeLink): ?>
+                                    <template data-megamenu-plain-link>
+                                        <a
+                                            href="<?= $escaper->escapeUrl($menuItem['url']) ?>"
+                                            class="level-0 block py-2 px-1 rounded aria-[current=page]:font-medium"
+                                        >
+                                            <?= $escaper->escapeHtml($menuItem['name']) ?>
+                                        </a>
+                                        <?= /* @noEscape */ $labelHtml ?>
+                                    </template>
+                                <?php endif; ?>
                             <?php else: ?>
                                 <a
                                     href="<?= $escaper->escapeUrl($menuItem['url']) ?>"
@@ -525,6 +543,21 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const FILM_PARTS = 'video, audio, video source, audio source, track';
     const HELD_ATTRIBUTES = ['autoplay', 'poster', 'src'];
     const HELD = 'data-megamenu-';
+    // Players, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
+    // have; and the mark that showsNothing() gives, in its own copy of the block, to each element round one.
+    const PLAYERS_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
+    const EMPTIED = 'data-megamenu-emptied';
+    // A block in which the server can have counted something that a panel does not show.
+    const MAY_BE_UNSEEN = /<(?:script|iframe|frame|object|embed|svg|math)\b|\bdata-content-type=["']?map\b/i;
+    // Elements that show nothing by themselves. The server's rule is BlueFairy\MegaMenu\Model\Panel\VisibleContent.
+    const BOX = ':is(a, article, aside, b, br, center, dd, div, dl, dt, em, figcaption, figure, footer, h1, h2, h3, '
+        + 'h4, h5, h6, header, hr, i, li, main, nav, ol, p, section, small, span, strong, table, tbody, td, th, '
+        + 'thead, tr, u, ul):not([data-mage-init], [data-bind], [x-data], [x-init], [x-html], [x-text])';
+    const PAGE_BUILDERS = ':is([data-content-type], [data-element], [data-pb-style], [class^=pagebuilder-])';
+    // What Page Builder, and Magento's widget for a CMS block, write round a content of any kind.
+    const MAGENTOS_CLASS = new RegExp('^(?:pagebuilder-.*|row-full-width-inner|tabs-navigation|tabs-content|tab-header'
+        + '|tab-title|tab-align-(?:left|center|right)|video-overlay|widget|block|block-static-block)$');
+    const PICTURE = /\burl\(|\bgradient\(/i;
     // The readyState of a video that has enough to play: HAVE_FUTURE_DATA.
     const CAN_PLAY = 3;
 
@@ -790,6 +823,66 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 });
                 return root.innerHTML;
             },
+            // True for a panel in which nothing is seen. The server leaves out a CMS block that shows nothing, but it
+            // cannot know what this menu takes out, such as a player of YouTube, or that the store has no key for a
+            // map. In doubt there is something.
+            showsNothing(panel) {
+                if (panel.columns.some(column => column.items.length > 0)) {
+                    return false;
+                }
+                if (!panel.featured) {
+                    return true;
+                }
+                const html = panel.featured.cms_block_content;
+                if (panel.featured.type !== 'cms_block' || !MAY_BE_UNSEEN.test(html)) {
+                    return false;
+                }
+                const read = (text) => new DOMParser().parseFromString('<body>' + text, 'text/html').body;
+                const stored = read(html);
+                stored.querySelectorAll(PLAYERS_AND_MAPS).forEach(el => {
+                    for (let box = el.parentElement; box; box = box.parentElement) {
+                        box.setAttribute(EMPTIED, '');
+                    }
+                });
+                const left = read(this.sanitizeCmsHtml(stored.innerHTML));
+                const styles = Array.from(left.querySelectorAll('style'));
+                if (styles.some(style => PICTURE.test(style.textContent))) {
+                    return false;
+                }
+                styles.forEach(style => style.remove());
+                return left.textContent.trim() === ''
+                    && Array.from(left.querySelectorAll('*')).every(el => this.isEmptyBox(el));
+            },
+            // Whether an element without a text shows nothing by itself. One with a class or an id of the merchant can
+            // be filled by a style of the theme, unless it was there for a player or a map.
+            isEmptyBox(el) {
+                const { contentType, videoSrc, backgroundImages } = el.dataset;
+                if (!el.matches(BOX) || videoSrc || /[^{}[\]\s]/.test(backgroundImages || '')
+                    || PICTURE.test(el.getAttribute('style') || '')) {
+                    return false;
+                }
+                if (contentType === 'map') {
+                    return !this.mapLibrary || this.mapLocations(el).length === 0;
+                }
+                if (contentType === 'products' || el.matches(':is(br, hr)') || el.hasAttribute(EMPTIED)) {
+                    return true;
+                }
+                return Array.from(el.classList).every(name => MAGENTOS_CLASS.test(name))
+                    && (!el.id || el.matches(PAGE_BUILDERS));
+            },
+            // The locations of a map that have a place on it.
+            mapLocations(place) {
+                let locations = null;
+                try {
+                    locations = JSON.parse(place.dataset.locations);
+                } catch (error) {
+                    // Not as Page Builder writes it: a map without a place.
+                }
+                return (Array.isArray(locations) ? locations : []).map(location => {
+                    const { latitude, longitude } = (location && location.position) || {};
+                    return { location, position: { lat: parseFloat(latitude), lng: parseFloat(longitude) } };
+                }).filter(({ position }) => Number.isFinite(position.lat) && Number.isFinite(position.lng));
+            },
             // All products of a slider or carousel stand in rows in a panel, so everything that turns it goes: its
             // arrows and dots, what starts its script, and what tells a keyboard or a screen reader to turn it.
             // The same block can be in several panels and on the page itself. An id may be there only once, so the
@@ -1006,6 +1099,29 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             },
             panelFailed() {
                 return this.panelItemId > 0 && this.hasPanelError(this.panelItemId);
+            },
+            // x-effect of the button of an item without subcategories: when its panel arrives with nothing in it, a
+            // link to the category takes the button's place, with the keyboard focus if that was in the item. A panel
+            // that did not arrive is another matter: the button stays, and the menu asks again.
+            becomeLink() {
+                const panel = this.panelLoaded() ? this.panelCache[this.panelItemId] : null;
+                if (!panel || !this.showsNothing(panel)) {
+                    return;
+                }
+                const button = this.$el;
+                const parts = this.$root.querySelector('[data-megamenu-plain-link]').content.cloneNode(true);
+                const link = parts.querySelector('a');
+                if (this.isCurrentUrl(link.getAttribute('href'))) {
+                    link.setAttribute('aria-current', 'page');
+                }
+                const hadFocus = this.$root.contains(document.activeElement);
+                this.close();
+                this.panelItemId = 0;
+                this.$root.querySelector('[data-megamenu-panel]').remove();
+                button.replaceWith(parts);
+                if (hadFocus) {
+                    link.focus();
+                }
             },
             // For a plain link that stands in for the panel: it was not on the page when markCurrent() ran.
             linkCurrent() {
@@ -1466,19 +1582,6 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         timer = setTimeout(draw, CONTACT_DELAY_MS);
                     }
                 }), () => clearTimeout(timer));
-            },
-            // The locations of a map that have a place on it.
-            mapLocations(place) {
-                let locations = null;
-                try {
-                    locations = JSON.parse(place.dataset.locations);
-                } catch (error) {
-                    // Not as Page Builder writes it: a map without a place.
-                }
-                return (Array.isArray(locations) ? locations : []).map(location => {
-                    const { latitude, longitude } = (location && location.position) || {};
-                    return { location, position: { lat: parseFloat(latitude), lng: parseFloat(longitude) } };
-                }).filter(({ position }) => Number.isFinite(position.lat) && Number.isFinite(position.lng));
             },
             // The parts of Google's library that a map needs, or null if they do not come. The page can have asked for
             // the library, for a map of its own: it may be there only once.

@@ -147,6 +147,60 @@ class HyvaMenuMarkupTest extends AbstractController
     }
 
     /**
+     * M2MAP-1252: whether a widget prints anything is known only with the panel, so the item has its link with it.
+     *
+     * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
+     */
+    public function testAnItemWithoutSubcategoriesCarriesItsLinkForAnEmptyPanel(): void
+    {
+        $this->withPanelQuery(true);
+        StorefrontMenu::createWithOnlyABlock('{{widget type="Magento\\Cms\\Block\\Widget\\Block" block_id="0"}}');
+        $this->dispatch('/');
+        $menu = $this->menu((string) $this->getResponse()->getBody(), 'megaMenuDesktop');
+
+        self::assertMatchesRegularExpression(
+            '#<button[^>]*\sx-effect="becomeLink"[^>]*>.*?</button>\s*<template data-megamenu-plain-link>\s*'
+            . '<a\s+href="[^"]*/m688-block-[^"]*"\s+class="level-0 [^"]*"\s*>\s*' . StorefrontMenu::PARENT_NAME
+            . '\s*</a>\s*</template>#s',
+            $menu
+        );
+    }
+
+    /**
+     * M2MAP-1252: with subcategories there is always something to open.
+     *
+     * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
+     */
+    public function testAnItemWithSubcategoriesNeverBecomesALink(): void
+    {
+        $this->withPanelQuery(true);
+        $menu = $this->menu($this->menus(), 'megaMenuDesktop');
+
+        self::assertStringContainsString('data-megamenu-panel', $menu, 'control: there is no item with a panel');
+        self::assertStringNotContainsString('becomeLink', $menu);
+        self::assertStringNotContainsString('data-megamenu-plain-link', $menu);
+    }
+
+    /**
+     * M2MAP-1252: a block whose only row is hidden in Page Builder is known before anybody asks for the panel.
+     *
+     * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
+     */
+    public function testAnItemWhoseBlockIsAllHiddenIsALink(): void
+    {
+        $this->withPanelQuery(true);
+        StorefrontMenu::createWithOnlyABlock(
+            '<div data-content-type="row" data-pb-style="M1252"><p>Until Friday</p></div>'
+            . '<style>#html-body [data-pb-style=M1252]{display:none}</style>'
+        );
+        $this->dispatch('/');
+        $menu = $this->menu((string) $this->getResponse()->getBody(), 'megaMenuDesktop');
+
+        self::assertMatchesRegularExpression('#<a\s+href="[^"]*/m688-block-[^"]*"\s+class="level-0 #', $menu);
+        self::assertStringNotContainsString('data-megamenu-panel', $menu);
+    }
+
+    /**
      * @magentoConfigFixture current_store bluefairy_megamenu/general/enabled 1
      */
     public function testThePhoneMenu(): void

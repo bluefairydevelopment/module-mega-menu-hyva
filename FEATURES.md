@@ -52,6 +52,9 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
 - A top-level category with a panel or child categories is one toggle button: its name and a chevron that points down
   while closed and turns up while open. The category page is the panel's first link, **See all <category>**
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
+- A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
+  list without products, only a player of YouTube or Vimeo, which a panel cannot show, or only a map in a store without a key for Google Maps. Until it
+  is opened for the first time on a page it is a button. The keyboard focus moves to the link. If the block of such a player or map has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
@@ -545,6 +548,8 @@ Every category has its own settings, for All Store Views or for one store view.
 - Ask the store for `{ megaMenu { items { name has_panel } } }` at `/graphql`: `has_panel` is worked out from those
   settings for each answer, and is not a column of a table. It is true when the category's entry is enabled and
   the category has subcategories, or its featured picture, CMS block or products can be shown on the store view
+- A category that turns from a button into a link when you point at it has an empty panel: its CMS block shows nothing to
+  this shopper. Give the block a text, or its product list products that the shopper may see
 - Verify GraphQL endpoint is accessible at `/graphql`
 - Look at the `/graphql` request in the Network tab: a GraphQL error is an `errors` entry in its answer. The browser console
   shows only a network error or an answer that is not JSON; a timeout writes nothing

@@ -2632,6 +2632,254 @@ test('loop methods read the x-for item and keep the URL and colour rules', () =>
     assert.equal(p.grandUrl.call(scope({ grand: { url: 'https://shop.example/a' } })), 'https://shop.example/a');
 });
 
+// An item without subcategories, as the server prints it: a button, its link in a template, and a panel.
+function leaf(panel, url = '/en/sale.html') {
+    const r = root();
+    const { it, dispatched } = item(r, 7);
+    const link = part('a', { href: url });
+    link.getAttribute = (name) => link.written[name];
+    const button = part('button');
+    const wrapper = part('panel', {}, [part('see all')]);
+    const shown = [button, wrapper];
+    button.replaceWith = (parts) => shown.splice(shown.indexOf(button), 1, ...parts.children);
+    wrapper.remove = () => shown.splice(shown.indexOf(wrapper), 1);
+    const content = {
+        cloneNode: (isDeep) => {
+            assert.equal(isDeep, true, 'the link would be empty');
+            return { children: [link], querySelector: () => link };
+        }
+    };
+    it.$el = button;
+    it.$root.contains = (other) => shown.some((element) => element.contains(other));
+    it.$root.querySelector = (selector) =>
+        ({ '[data-megamenu-plain-link]': { content }, '[data-megamenu-panel]': wrapper })[selector] || null;
+    const arrives = () => {
+        if (panel) {
+            r.panelCache[7] = panel;
+            r.panelCacheTimes[7] = Date.now();
+        } else {
+            r.panelErrors[7] = Date.now();
+        }
+        it.becomeLink();
+    };
+    return { r, it, dispatched, link, button, wrapper, shown, arrives };
+}
+
+test('@M2MAP-1252 an item whose panel arrives empty becomes a link, with the keyboard focus', () => {
+    for (const columns of [[], [{ items: [] }]]) {
+        const { r, it, dispatched, link, button, shown, arrives } = leaf({ columns, featured: null });
+        button.focus();
+        it.toggle();
+        it.becomeLink();
+        assert.equal(shown[0], button, 'control: the panel is still on its way');
+        assert.equal(it.open, true, 'control: the panel is open');
+
+        arrives();
+
+        assert.deepEqual(shown, [link], 'the button or its panel is still there');
+        assert.equal(browser.focused, link, 'the keyboard focus is lost');
+        assert.equal(it.open, false);
+        assert.equal(link.written['aria-current'], undefined);
+
+        const before = dispatched.length;
+        hover(it);
+        assert.deepEqual(asked(dispatched.slice(before)), [], 'the menu asks for the panel again');
+        assert.equal(r.fetched.length, 1);
+        assert.deepEqual(shown, [link], 'something opens under the link');
+    }
+});
+
+test('@M2MAP-1252 the focus moves from the empty panel too, and stays where it is outside the item', () => {
+    const inside = leaf({ columns: [], featured: null });
+    inside.it.toggle();
+    inside.wrapper.children[0].focus();
+    inside.arrives();
+    assert.equal(browser.focused, inside.link);
+
+    const outside = leaf({ columns: [], featured: null });
+    const search = part('search');
+    search.focus();
+    hover(outside.it);
+    outside.arrives();
+    assert.deepEqual(outside.shown, [outside.link], 'control: it is a link');
+    assert.equal(browser.focused, search, 'the shopper is taken out of the search');
+});
+
+test('@M2MAP-1252 the link of the page that is open is marked as such', () => {
+    const { link, arrives } = leaf({ columns: [], featured: null }, '/en/gear.html');
+    arrives();
+    assert.equal(link.written['aria-current'], 'page');
+});
+
+test('@M2MAP-1252 an item keeps its button when its panel has something, or did not arrive', () => {
+    const child = { id: 8, name: 'Lamps' };
+    const panels = {
+        'a block': { columns: [], featured: { type: 'cms_block', cms_block_content: '<p>Lamps</p>' } },
+        'a subcategory': { columns: [{ items: [child] }], featured: null },
+        'no answer': null
+    };
+    for (const [name, panel] of Object.entries(panels)) {
+        const { it, button, wrapper, shown, arrives } = leaf(panel);
+        it.toggle();
+        arrives();
+        assert.deepEqual(shown, [button, wrapper], name);
+        assert.equal(it.open, true, name);
+    }
+});
+
+// An element of a CMS block, as the browser has it after the menu has cleaned the block. The tag stands for what a
+// selector would say of it.
+function piece(tag, settings = {}, parentElement = null) {
+    const { dataset = {}, style = '', id = '', classes = '', isPageBuilders = false } = settings;
+    const written = {};
+    return {
+        ...element({}),
+        tag,
+        dataset,
+        id,
+        parentElement,
+        classList: classes.split(' ').filter(Boolean),
+        getAttribute: () => style,
+        setAttribute: (name, value) => {
+            written[name] = value;
+        },
+        hasAttribute: (name) => name in written,
+        matches: (selector) => {
+            if (selector.includes('[data-element]')) {
+                return isPageBuilders;
+            }
+            return new RegExp(`[(, ]${tag}[,)]`).test(selector.split(':not(')[0]);
+        }
+    };
+}
+
+// What the browser makes of a CMS block: its text, its elements, and what stands in them that a panel may not show.
+function blockOf(content, { text = '', others = [], css = '', unseen = [] } = {}) {
+    const sheet = { ...element({}), textContent: css, hasAttribute: () => true };
+    const row = piece('div', { isPageBuilders: true, dataset: { contentType: 'row', backgroundImages: '{}' } });
+    const body = element({});
+    body.querySelectorAll = (selector) => {
+        const found = { style: css ? [sheet] : [], '*': [row, piece('p'), ...others] };
+        const isMeant = (el) =>
+            el.matches(`:is(${selector})`) ||
+            (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map');
+        return found[selector] ?? unseen.filter(isMeant);
+    };
+    body.textContent = text;
+    browser.parsed = body;
+    browser.given = undefined;
+    return { columns: [], featured: { type: 'cms_block', cms_block_content: content } };
+}
+
+/** What the shopper has of an item whose panel arrives with this block: a link, or the button and its panel. */
+function afterBlock(content, rest, mapLibrary = '') {
+    const { r, link, button, wrapper, shown, arrives } = leaf(blockOf(content, rest));
+    r.mapLibrary = mapLibrary;
+    arrives();
+    if (shown.length === 1) {
+        assert.deepEqual(shown, [link]);
+        return 'a link';
+    }
+    assert.deepEqual(shown, [button, wrapper]);
+    return 'a panel';
+}
+
+const PLAYER = '<div data-content-type="video"><iframe src="https://www.youtube.com/embed/a"></iframe></div>';
+
+test('@M2MAP-1252 a block with nothing but what the menu takes out makes the item a link', () => {
+    for (const content of [PLAYER, '<svg><path d="M0 0"/></svg>', '<SCRIPT>a()</SCRIPT>']) {
+        assert.equal(afterBlock(content, { text: ' \n' }), 'a link', content);
+    }
+});
+
+test('@M2MAP-1252 a block that has something beside it keeps the button', () => {
+    const cases = {
+        'a text': { text: 'Our lamps' },
+        'a picture': { others: [piece('img')] },
+        'a field': { others: [piece('input')] },
+        'an element of the browser with a script': { others: [piece('store-finder')] },
+        'a background picture': {
+            others: [piece('div', { dataset: { backgroundImages: '{\\"desktop_image\\":\\"/a.jpg\\"}' } })]
+        },
+        'a background video': { others: [piece('div', { dataset: { videoSrc: '/a.mp4' } })] },
+        'a picture in a style': { others: [piece('div', { style: 'background: url(/a.jpg)' })] },
+        "a picture in Page Builder's rule": { css: '#html-body [data-pb-style=A1]{background-image:url(/a.jpg)}' }
+    };
+    for (const [name, rest] of Object.entries(cases)) {
+        assert.equal(afterBlock(PLAYER, rest), 'a panel', name);
+    }
+});
+
+test('@M2MAP-1252 a box of the merchant is empty when all that it held was taken out', () => {
+    const box = piece('section', { classes: 'video-container', id: 'film' });
+    const inner = piece('div', { classes: 'ratio' }, box);
+    const rest = { others: [box, inner], unseen: [piece('iframe', {}, inner)] };
+    assert.equal(afterBlock(PLAYER, rest), 'a link');
+
+    const other = piece('div', { classes: 'promo-tile' });
+    assert.equal(afterBlock(PLAYER, { ...rest, others: [box, inner, other] }), 'a panel', 'one that was empty before');
+});
+
+test('@M2MAP-1252 a box with a class stays when it held a script or a drawing, as on the server', () => {
+    for (const tag of ['script', 'svg', 'math']) {
+        const holding = (settings) => {
+            const box = piece('div', { isPageBuilders: true, ...settings });
+            return { others: [box], unseen: [piece(tag, {}, box)] };
+        };
+        const content = `<div><${tag}></${tag}></div>`;
+        assert.equal(afterBlock(content, holding({ classes: 'pagebuilder-column spring' })), 'a panel', tag);
+        assert.equal(afterBlock(content, holding({})), 'a link', `control: ${tag} in a box without a class`);
+    }
+});
+
+test('@M2MAP-1252 a box with a class is empty when it held a map that cannot show', () => {
+    const content = '<div class="find-us"><div data-content-type="map" data-locations="..."></div></div>';
+    const dataset = { contentType: 'map', locations: JSON.stringify([STORE]) };
+    const inBox = () => {
+        const box = piece('div', { classes: 'find-us' });
+        const map = piece('div', { isPageBuilders: true, dataset }, box);
+        return { others: [box, map], unseen: [map] };
+    };
+    assert.equal(afterBlock(content, inBox()), 'a link');
+    assert.equal(afterBlock(content, inBox(), LIBRARY), 'a panel', 'control: a store with a key');
+});
+
+test('@M2MAP-1252 a name by which a style can fill an empty box counts as it does on the server', () => {
+    const products = { dataset: { contentType: 'products' }, isPageBuilders: true, classes: 'spring' };
+    const cases = [
+        ['a panel', 'a class', piece('div', { classes: 'hero' })],
+        ['a panel', 'a class on a link', piece('a', { classes: 'promo-tile' })],
+        ['a panel', 'an id', piece('div', { id: 'feed' })],
+        ['a panel', 'a class on a row', piece('div', { isPageBuilders: true, classes: 'pagebuilder-column spring' })],
+        ['a link', "Page Builder's own class", piece('div', { isPageBuilders: true, classes: 'pagebuilder-column' })],
+        ['a link', "Page Builder's own id", piece('div', { isPageBuilders: true, id: 'A1' })],
+        ['a link', 'a list without products', piece('div', products)],
+        ['a link', "Magento's box round a block", piece('div', { classes: 'widget block block-static-block' })],
+        ['a link', 'a line', piece('hr', { classes: 'line' })],
+        ['a link', 'elements without a name', piece('h2')]
+    ];
+    for (const [expected, name, one] of cases) {
+        assert.equal(afterBlock(PLAYER, { others: [one] }), expected, name);
+    }
+});
+
+test('@M2MAP-1252 a map without a place, or in a store without a key, is nothing to open a panel for', () => {
+    const content = '<div data-content-type="map" data-locations="..."></div>';
+    const map = (locations) => ({
+        others: [piece('div', { isPageBuilders: true, classes: 'spring', dataset: { contentType: 'map', locations } })]
+    });
+    const place = JSON.stringify([STORE]);
+    assert.equal(afterBlock(content, map(place), LIBRARY), 'a panel', 'control: a map that shows');
+    assert.equal(afterBlock(content, map(place)), 'a link', 'no key');
+    assert.equal(afterBlock(content, map('[]'), LIBRARY), 'a link', 'no place');
+    assert.equal(afterBlock(content, map('{'), LIBRARY), 'a link', 'nothing that can be read');
+});
+
+test('@M2MAP-1252 a block of which nothing is taken out is as the server says, and not read again', () => {
+    assert.equal(afterBlock('<div class="spring-banner"></div>', { others: [piece('div')] }), 'a panel');
+    assert.equal(browser.given, undefined, 'the block was read');
+});
+
 test('every name an Alpine attribute uses exists on its component or in scope', () => {
     const r = root();
     const { it } = item(r, 1);
