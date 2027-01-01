@@ -53,8 +53,8 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
   while closed and turns up while open. The category page is the panel's first link, **See all <category>**
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
 - A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
-  list without products, only a player of YouTube or Vimeo, which a panel cannot show, or only a map in a store without a key for Google Maps. Until it
-  is opened for the first time on a page it is a button. The keyboard focus moves to the link. If the block of such a player or map has a text too that is hidden in Page Builder, the button stays, and its panel is empty
+  list without products, only a frame that a panel does not show, or only a map in a store without a key for Google Maps. Until it
+  is opened for the first time on a page it is a button. The keyboard focus moves to the link. If the block of such a frame or map has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
@@ -90,7 +90,8 @@ When the user moves the mouse away from both the category link and the open pane
 - Closing is immediate (no delay)
 - The panel does not close while the user is interacting with content inside the panel (e.g., hovering over a subcategory link)
 - The mouse closes only a panel it opened. A panel opened with a click or a key, or with the keyboard focus inside, stays
-  open until Escape, a click outside or the opening of another item
+  open until Escape, a click outside or the opening of another item. So does a panel in which the shopper uses a player
+  of YouTube or Vimeo, but Escape reaches the menu only once the focus is back on the page
 
 ---
 
@@ -185,18 +186,23 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   0.4 seconds, so a pointer that passes over the bar loads nothing; the phone menu, which shows no CMS block, never does.
   The picture and the video of a slide are asked for when the slide has been in view for a quarter of a second, and the
   video stops when the slide leaves.
-- The browser asks YouTube or Vimeo for something only for such a video, and not before that moment: for the player's
+- For such a background the browser asks YouTube or Vimeo for nothing before that moment, and then for the player's
   script and the player, and for a preview picture if the video has no fallback picture of its own. A slide that nobody
   turns to, or that only passes, asks for nothing. The README names the addresses.
 - A video file, in Page Builder's *Video* element or typed as HTML, loads when the panel opens, not before, and stops
-  when the panel closes. One that plays by itself goes on at the next opening. A *Video* element with an address of
-  YouTube or Vimeo shows nothing in a panel, because frames are removed.
+  when the panel closes. One that plays by itself goes on at the next opening.
+- A *Video* element with an address of YouTube or Vimeo shows its player, at the size it has on a CMS page. The browser
+  asks for it when the panel has been open for 0.4 seconds, not before; the phone menu never does. It goes when the panel
+  closes, and begins anew at the next opening. It has a name for screen readers, such as "Video player of YouTube", and
+  the Tab key reaches it. A player that is typed as HTML does not show.
 - A Page Builder *Map* shows its places, with the controls and the style that the merchant has set, and a click on a place
   shows its details. Google is asked for it when the panel has been open for 0.4 seconds, not before. Without a location,
   or without the store's key for Google Maps, it takes no room.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
-    `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
+    `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`. Of an `iframe` in a *Video* element it keeps the address
+    if that is an `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and
+    nothing else: the menu makes a frame of its own for it in the open panel;
   - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
@@ -429,6 +435,8 @@ Pressing the **Escape** key closes the open panel (`desktop.phtml`: `@keydown.es
 - An Escape that closes a desktop panel goes no further than the menu, so a theme listening for Escape on the whole
   page (a header search, for example) cannot move focus off the button. An Escape with no panel open still reaches
   the page
+- From inside a player of YouTube or Vimeo it does not close the panel: a frame of another site keeps its keys to itself.
+  Tab or Shift+Tab leads back to the page, and so does a click
 - On mobile: closes the open sub-menu and returns focus to the button that opened it
 - One panel is open at a time on desktop and one sub-menu on mobile; Escape closes that one
 - Escape does nothing when no panel is open
@@ -446,7 +454,7 @@ The panel's links are ordinary links in the page's tab order; there is no focus 
   `aria-expanded` and `aria-controls` (the id of the panel, which is in the page, hidden, while closed); a screen reader
   announces it as "<category>, button, collapsed/expanded"
 - Once the panel is open, **Tab** moves through its links: first **See all <category>** (the category page), then the child
-  categories and featured content links
+  categories and featured content links, and into a player of YouTube or Vimeo
 - **Tab** from the panel's last link moves on to the next item of the menu bar; the panel stays open until
   Escape, a click outside the item or the opening of another item
 - The link to the page that is open carries `aria-current="page"`, and so does the button of an item whose own category
