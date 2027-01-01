@@ -2685,7 +2685,7 @@ test('@M2MAP-1252 an item whose panel arrives empty becomes a link, with the key
         hover(it);
         assert.deepEqual(asked(dispatched.slice(before)), [], 'the menu asks for the panel again');
         assert.equal(r.fetched.length, 1);
-        assert.equal(it.showSkeleton(), false);
+        assert.deepEqual(shown, [link], 'something opens under the link');
     }
 });
 
