@@ -2760,8 +2760,9 @@ function blockOf(content, { text = '', others = [], css = '', unseen = [] } = {}
     const body = element({});
     body.querySelectorAll = (selector) => {
         const found = { style: css ? [sheet] : [], '*': [row, piece('p'), ...others] };
-        const isMeant = (el) => el.matches(`:is(${selector})`)
-            || (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map');
+        const isMeant = (el) =>
+            el.matches(`:is(${selector})`) ||
+            (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map');
         return found[selector] ?? unseen.filter(isMeant);
     };
     body.textContent = text;
