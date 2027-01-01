@@ -90,8 +90,11 @@ When the user moves the mouse away from both the category link and the open pane
 - Closing is immediate (no delay)
 - The panel does not close while the user is interacting with content inside the panel (e.g., hovering over a subcategory link)
 - The mouse closes only a panel it opened. A panel opened with a click or a key, or with the keyboard focus inside, stays
-  open until Escape, a click outside or the opening of another item. So does a panel in which the shopper uses a player
-  of YouTube or Vimeo, but Escape reaches the menu only once the focus is back on the page
+  open until Escape, a click outside or the opening of another item
+- While the shopper uses a player of YouTube or Vimeo in a panel, the mouse that leaves does not close it. One click on the
+  item's button closes it, and so does a click outside. Another item replaces a panel that hovering opened when the mouse
+  rests on that item, and one opened with a click or a key only with a click. Escape reaches the menu only once the focus
+  is back on the page
 
 ---
 
@@ -191,18 +194,20 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   turns to, or that only passes, asks for nothing. The README names the addresses.
 - A video file, in Page Builder's *Video* element or typed as HTML, loads when the panel opens, not before, and stops
   when the panel closes. One that plays by itself goes on at the next opening.
-- A *Video* element with an address of YouTube or Vimeo shows its player, at the size it has on a CMS page. The browser
-  asks for it when the panel has been open for 0.4 seconds, not before; the phone menu never does. It goes when the panel
-  closes, and begins anew at the next opening. It has a name for screen readers, such as "Video player of YouTube", and
-  the Tab key reaches it. A player that is typed as HTML does not show.
+- A *Video* element with an address of YouTube or Vimeo shows its player, at the size it has on a CMS page, and so does a
+  player that is typed as an `<iframe>`, for example in an *HTML Code* element. The browser asks for it when the panel has
+  been open for 0.4 seconds, not before; the phone menu never does. One that Page Builder hides is not asked for. One in a
+  slide that is out of view is, and it plays on when the shopper turns the slide, as on a CMS page. A player goes when the
+  panel closes, and begins anew at the next opening. It has a name for screen readers, such as "Video player of YouTube",
+  and the Tab key reaches it.
 - A Page Builder *Map* shows its places, with the controls and the style that the merchant has set, and a click on a place
   shows its details. Google is asked for it when the panel has been open for 0.4 seconds, not before. Without a location,
   or without the store's key for Google Maps, it takes no room.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
   - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
-    `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`. Of an `iframe` in a *Video* element it keeps the address
-    if that is an `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and
-    nothing else: the menu makes a frame of its own for it in the open panel;
+    `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`. Of an `iframe` it keeps the address if that is an
+    `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and a `width` and
+    `height` that are numbers, and nothing else: the menu makes a frame of its own for it in the open panel;
   - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
@@ -479,7 +484,7 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 | Component | On | Holds |
 |-----------|----|-------|
 | `megaMenuDesktop` | The menu root | The panel data shared by all items: `panelCache`, `panelCacheTimes`, `panelErrors`, `panelFetching` (each keyed by category id), and the GraphQL fetch. |
-| `megaMenuDesktopItem` | Each top-level `<li>` | That item's state: `open`, `hoverOpened` and `panelItemId`, read from the item's `data-panel-item-id` attribute (0 when the item has no panel). |
+| `megaMenuDesktopItem` | Each top-level `<li>` | That item's state: `open`, `hoverOpened`, `hasWatched` (a player was used since hovering opened the panel) and `panelItemId`, read from the item's `data-panel-item-id` attribute (0 when the item has no panel). |
 | `megaMenuDesktopPanel` | The loaded panel | The panel's content; its methods (`featuredType()`, `isFeaturedImage()`, `childUrl()` and so on) stand in for expressions. |
 
 ### 6.2 Methods & Event Handling
@@ -489,7 +494,7 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 | `openPanel(itemId)` | `megaMenuDesktop` | Fetches the item's panel unless it is already loaded or is being fetched. After a failure or a timeout it waits 15 seconds before it asks again. |
 | `onOpenPanel(event)` | `megaMenuDesktop` | Handles the `megamenu-open-panel` event an item sends when its button opens it, and calls `openPanel()`. |
 | `hoverOpen()` / `canHoverClose()` | `megaMenuDesktopItem` | On a device that can hover, open the panel when the pointer has stayed on the item for 0.12 seconds, and close a panel that hovering opened on mouse leave. |
-| `toggle()` | `megaMenuDesktopItem` | The item button: Enter, Space or a click opens or closes the panel (a click on a panel that hovering opened keeps it open). |
+| `toggle()` | `megaMenuDesktopItem` | The item button: Enter, Space or a click opens or closes the panel (a click on a panel that hovering opened keeps it open, unless the shopper has used a player in it). |
 | `alignPanel()` / `placePanel(panel)` | `megaMenuDesktopItem` | Keep the open panel inside the window: when it opens, when its content arrives, and when the window is resized or scrolled. |
 | `close()` / `escape(event)` | `megaMenuDesktopItem` | Close the panel on a click outside, or on Escape, which returns focus to the item's button when focus was inside the item. |
 
@@ -502,7 +507,8 @@ expression, so the menu also runs on the Alpine CSP build that Hyvä uses in str
 ```
 
 `eventListeners` closes the panel when the browser restores the page from its back-forward cache (`pageshow`) and when
-another item opens (`megamenu-item-opened`), and places the open panel again when the window is resized or scrolled or a
+another item opens (`megamenu-item-opened`), objects when the pointer rests on another item while a player is used
+(`megamenu-item-pointed`), and places the open panel again when the window is resized or scrolled or a
 picture in it has loaded.
 
 ### 6.3 GraphQL Integration
