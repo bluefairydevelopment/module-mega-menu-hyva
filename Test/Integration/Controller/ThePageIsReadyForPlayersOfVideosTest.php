@@ -52,7 +52,12 @@ class ThePageIsReadyForPlayersOfVideosTest extends AbstractController
         self::assertSame(0, preg_match('/<iframe\b/i', $body), 'a page has a frame before a panel is open');
     }
 
-    /** Magento_ProductVideo and Magento_PageBuilder name these hosts. The menu adds none. */
+    /**
+     * Magento_ProductVideo and Magento_PageBuilder name these hosts. The menu adds none.
+     *
+     * Another module can let every site through, as Magento's own for Braintree does. So the three are looked for by
+     * name, and the control is a host that nobody names.
+     */
     public function testThePolicyOfThePageLetsThePlayersThrough(): void
     {
         $this->openPage();
@@ -69,6 +74,6 @@ class ThePageIsReadyForPlayersOfVideosTest extends AbstractController
         foreach (['*.youtube.com', '*.youtube-nocookie.com', 'player.vimeo.com'] as $host) {
             self::assertContains($host, $hosts);
         }
-        self::assertNotContains('*', $hosts, 'control: the rule lets every frame through');
+        self::assertNotContains('player.example.org', $hosts, 'control: every host is found');
     }
 }
