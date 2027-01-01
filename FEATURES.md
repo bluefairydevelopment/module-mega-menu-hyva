@@ -194,12 +194,13 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   turns to, or that only passes, asks for nothing. The README names the addresses.
 - A video file, in Page Builder's *Video* element or typed as HTML, loads when the panel opens, not before, and stops
   when the panel closes. One that plays by itself goes on at the next opening.
-- A *Video* element with an address of YouTube or Vimeo shows its player, at the size it has on a CMS page, and so does a
-  player that is typed as an `<iframe>`, for example in an *HTML Code* element. The browser asks for it when the panel has
-  been open for 0.4 seconds, not before; the phone menu never does. One that Page Builder hides is not asked for. One in a
-  slide that is out of view is, and it plays on when the shopper turns the slide, as on a CMS page. A player goes when the
-  panel closes, and begins anew at the next opening. It has a name for screen readers, such as "Video player of YouTube",
-  and the Tab key reaches it.
+- A *Video* element with an address of YouTube or Vimeo shows its player, as wide as the room in the panel, or its
+  *Maximum Width*, and so does a player that is typed as an `<iframe>`, for example in an *HTML Code* element. The
+  browser asks for it when the panel has been open for 0.4 seconds, not before; the phone menu never does. One that Page
+  Builder hides is not asked for. One in a slide that is out of view is, and it plays on when the shopper turns the
+  slide, as on a CMS page. A player goes when the panel closes, and begins anew at the next opening. If a consent
+  extension puts its question in the place of a player, the question stays, and the menu does not load that player while
+  it is there. A player has a name for screen readers, such as "Video player of YouTube", and the Tab key reaches it.
 - A Page Builder *Map* shows its places, with the controls and the style that the merchant has set, and a click on a place
   shows its details. Google is asked for it when the panel has been open for 0.4 seconds, not before. Without a location,
   or without the store's key for Google Maps, it takes no room.

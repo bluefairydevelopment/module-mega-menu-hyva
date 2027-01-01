@@ -556,6 +556,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const HELD_PLAYER = 'data-megamenu-player';
     const PLAYER_SIDES = ['width', 'height'];
     const PLAYER_SIZE = /^\d{1,4}$/;
+    // The address of a frame that shows nothing.
+    const NO_ADDRESS = /^\s*(about:blank|$)/i;
     // Frames, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
     // have; and the mark that showsNothing() gives, in its own copy of the block, to each element round one.
     const FRAMES_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
@@ -1655,8 +1657,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // is hidden, and goes when the panel closes, because nobody can tell the player in a frame of another site
             // to stop: it begins anew at the next opening. An empty frame keeps its room meanwhile. The frame is a new
             // one each time: another address for the old one would be a step for the browser's Back button.
-            // The element that holds it stays. An extension that asks for consent can put something else in there, also
-            // a player of its own, and that goes, too. For the theme's styles the element makes no box of its own.
+            // The element that holds it stays. An extension that asks for consent can put something else in there: its
+            // question stays, and the menu loads nothing there; a player of its own goes, too, when the panel closes.
+            // For the theme's styles the element makes no box of its own.
             setUpPlayers(block) {
                 const players = [...block.querySelectorAll('[' + HELD_PLAYER + ']')].map(holder => {
                     const read = name => holder.getAttribute(name) || '';
@@ -1681,16 +1684,23 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     player.frame = this.playerFrame(player, isLoaded);
                     player.holder.replaceChildren(player.frame);
                 };
-                // A holder that still has nothing but our empty frame keeps it.
-                const isEmpty = ({ holder, frame }) => holder.children.length === 1
-                    && holder.children[0] === frame && !frame.hasAttribute('src');
-                const empty = () => players.filter(player => !isEmpty(player)).forEach(player => put(player, false));
-                players.forEach(({ holder }) => {
-                    holder.style.display = 'contents';
+                const canPlay = ({ holder }) => {
+                    const addresses = (names, attribute) => [...holder.querySelectorAll(names)]
+                        .map(el => el.getAttribute(attribute) || '');
+                    return holder.querySelectorAll('video, audio').length > 0
+                        || [...addresses('iframe, embed', 'src'), ...addresses('object', 'data')]
+                            .some(address => !NO_ADDRESS.test(address));
+                };
+                const empty = () => players.filter(canPlay).forEach(player => put(player, false));
+                // Nothing but our empty frame is there. One that was loaded is not empty, even without its address.
+                const isWaiting = ({ holder, frame }) => holder.children.length === 1
+                    && holder.children[0] === frame && frame.hasAttribute('inert');
+                players.forEach(player => {
+                    player.holder.style.display = 'contents';
+                    put(player, false);
                 });
-                empty();
                 let timer = 0;
-                const load = () => players.filter(({ frame }) => frame.offsetWidth > 0)
+                const load = () => players.filter(player => isWaiting(player) && player.frame.offsetWidth > 0)
                     .forEach(player => put(player, true));
                 this.endings.push(this.watchPanel(block, false, isShown => {
                     clearTimeout(timer);
