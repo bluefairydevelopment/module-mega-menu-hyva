@@ -11,6 +11,7 @@ use BlueFairy\MegaMenu\ViewModel\Navigation as MegaMenuNavigation;
 use BlueFairy\MegaMenuHyva\ViewModel\CatalogPermissions\PageVersion;
 use BlueFairy\MegaMenuHyva\ViewModel\LabelIconRenderer;
 use BlueFairy\MegaMenuHyva\ViewModel\MenuSettings;
+use BlueFairy\MegaMenuHyva\ViewModel\PageBuilderMaps;
 use Hyva\Theme\Model\ViewModelRegistry;
 use Hyva\Theme\ViewModel\HyvaCsp;
 use Hyva\Theme\ViewModel\LucideIcons;
@@ -82,6 +83,10 @@ try {
 /** @var PageVersion|null $pageVersion */
 $pageVersion = $menuSettings->hasPanelsPerCustomerGroup() ? $viewModels->require(PageVersion::class) : null;
 
+/** @var PageBuilderMaps $pageBuilderMaps */
+$pageBuilderMaps = $viewModels->require(PageBuilderMaps::class);
+$mapLibrary = $pageBuilderMaps->libraryUrl();
+
 $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
 ?>
 <div
@@ -90,6 +95,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     data-store-code="<?= $escaper->escapeHtmlAttr($storeCode) ?>"
     <?php if ($menuSettings->hasPanelQuery()): ?>
     data-graphql-url="<?= $escaper->escapeUrl($block->getUrl('graphql')) ?>"
+    data-background-script="<?=
+        $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax.min.js'))
+    ?>"
+    data-video-script="<?=
+        $escaper->escapeUrl($block->getViewFileUrl('Magento_PageBuilder::js/jarallax-video.min.js'))
+    ?>"
+    <?php endif; ?>
+    <?php if ($mapLibrary !== '' && $menuSettings->hasPanelQuery()): ?>
+    data-map-library="<?= $escaper->escapeUrl($mapLibrary) ?>"
+    data-map-style="<?= $escaper->escapeHtmlAttr($pageBuilderMaps->style()) ?>"
+    data-phone-label="<?= $escaper->escapeHtmlAttr(__('Phone:')) ?>"
     <?php endif; ?>
     <?php if ($pageVersion !== null): ?>
     data-page-version="<?= $escaper->escapeHtmlAttr($pageVersion->marker($storeCode)) ?>"
@@ -252,6 +268,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                     <div
                                         class="megamenu-panel-loaded"
                                         x-data="megaMenuDesktopPanel"
+                                        x-effect="letSlidersRest"
                                     >
                                         <!-- CMS block: rendered full-width, outside the column grid.
                                              x-html renders raw HTML from the server-side GraphQL resolver.
@@ -261,7 +278,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                              Restrict CMS block content to trusted admins only.
                                              The classes put the products of a widget, a carousel or a slider
                                              into rows, as many in each as the panel has room for: Hyvä's own
-                                             count follows the window, and nothing in a panel turns a carousel.
+                                             count follows the window, and products are not turned in a panel.
                                              showSliderInRows() marks a slider of products with
                                              data-product-rows; one with banners has no mark.
                                              A long name or price breaks inside its card. -->
@@ -279,6 +296,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                                        [&_.product-item]:[overflow-wrap:anywhere]
                                                        [&_.product-item_.price]:whitespace-normal"
                                                 x-html="cmsBlockHtml"
+                                                x-effect="setUpCmsBlock"
                                             ></div>
                                         </template>
 
@@ -479,12 +497,36 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     </div>
     <?php /* Always on the page: a screen reader announces a text that changes, not one that arrives with its element. */ ?>
     <p class="sr-only" role="status" x-text="loadingMessage"></p>
+    <?php /* For a Page Builder slider in a panel: a link to pass it over, then the theme's arrows and place for dots. */ ?>
+    <template data-megamenu-slider-parts>
+        <a class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:p-2 focus:bg-white"><?=
+            $escaper->escapeHtml(__('Press to skip carousel'))
+        ?></a>
+        <?= /* @noEscape */ $block->getBlockHtml('pagebuilder.carousel.nav') ?>
+    </template>
 </div>
 
 <script>
     const HOVER_MEDIA = window.matchMedia('(hover: hover) and (pointer: fine)');
     // How long the pointer has to stay on an item: one that only crosses the bar opens and fetches nothing.
     const HOVER_DELAY_MS = 120;
+    // Starting a video background or a map makes the first contact with YouTube, Vimeo or Google. A slow pointer on its
+    // way along the bar opens panels too, so a panel has to be open for this long.
+    const CONTACT_DELAY_MS = 400;
+    // How long a slide has to be seen before its video starts: a jump to another slide scrolls past those between.
+    const SLIDE_DELAY_MS = 250;
+    // How long a script that the page itself has asked for may take before the menu asks for it, too.
+    const SCRIPT_WAIT_MS = 3000;
+    // How long the menu waits for Google's library for maps, and how often it looks whether it is there.
+    const MAP_WAIT_MS = 10000;
+    const MAP_LOOK_MS = 100;
+    // Video and sound files, and the elements that name what belongs to one. What a browser would load or start by
+    // itself waits under another name until the panel is open.
+    const FILM_PARTS = 'video, audio, video source, audio source, track';
+    const HELD_ATTRIBUTES = ['autoplay', 'poster', 'src'];
+    const HELD = 'data-megamenu-';
+    // The readyState of a video that has enough to play: HAVE_FUTURE_DATA.
+    const CAN_PLAY = 3;
 
     function megaMenuDesktop() {
         // What the panel shows and no more: the query travels in the URL.
@@ -526,6 +568,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             storeCode: '',
             // Empty when nothing answers, or not for this page: the panels show the plain links.
             graphqlPath: '',
+            // Hyvä's two scripts for video backgrounds: that for all backgrounds, and what it needs for videos.
+            videoScripts: [],
+            // Google's library for maps, empty without a key for it; the store's style for maps, as JSON.
+            mapLibrary: '',
+            mapStyle: '',
+            phoneLabel: '',
             loadingText: '',
             // Both are empty unless Adobe Commerce hides categories from customer groups. The version changes with a
             // login, a logout, the currency and the store view; the group is the one the page was made for.
@@ -538,6 +586,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             init() {
                 this.loadingText = this.$root.dataset.loadingText || '';
                 this.storeCode = this.$root.dataset.storeCode || '';
+                this.videoScripts = [this.$root.dataset.backgroundScript, this.$root.dataset.videoScript];
+                this.mapLibrary = this.$root.dataset.mapLibrary || '';
+                this.mapStyle = this.$root.dataset.mapStyle || '';
+                this.phoneLabel = this.$root.dataset.phoneLabel || '';
                 this.pageVersion = this.$root.dataset.pageVersion || '';
                 this.pageGroup = this.$root.dataset.customerGroup || '';
                 if (this.pageVersion && document.hasFocus()) {
@@ -547,6 +599,49 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const url = this.$root.dataset.graphqlUrl;
                 this.graphqlPath = url ? new URL(url, window.location.href).pathname.replace(/\/$/, '') : '';
                 this.markCurrent();
+                if (this.mapLibrary) {
+                    this.hearOfRefusedKey();
+                }
+            },
+            // Google calls the function gm_authFailure of the page when it refuses the store's key, and shows an error
+            // in the place of each map. The page can set its own for a map of its content, before or after this and
+            // before any panel is open, so the menu listens from the start and passes the call on. A function that a
+            // script of the page declares by name after this takes the place of the menu's, which then hears nothing.
+            hearOfRefusedKey() {
+                let others = window.gm_authFailure;
+                let isTelling = false;
+                const refused = () => {
+                    // The function of the page can call the one that it found, which is this one.
+                    if (isTelling) {
+                        return;
+                    }
+                    this.mapLibrary = '';
+                    document.querySelectorAll('.megamenu-cms-block [data-content-type=map]').forEach(place => {
+                        place.style.display = 'none';
+                    });
+                    isTelling = true;
+                    try {
+                        if (others) {
+                            others();
+                        }
+                    } finally {
+                        isTelling = false;
+                    }
+                };
+                const existing = Object.getOwnPropertyDescriptor(window, 'gm_authFailure');
+                if (existing && !existing.configurable) {
+                    // A script of the page has declared the function: it can be replaced, but not defined again.
+                    window.gm_authFailure = refused;
+                    return;
+                }
+                Object.defineProperty(window, 'gm_authFailure', {
+                    configurable: true,
+                    enumerable: true,
+                    get: () => refused,
+                    set: other => {
+                        others = other;
+                    }
+                });
             },
             // True for a link to the page that is open. The page's own query, its anchor and a trailing slash do not
             // matter; a link with a query or an anchor of its own is this page only when the whole address is.
@@ -634,7 +729,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // Parsed into an INERT document. Setting
                 // innerHTML on an element of the live page made the browser fetch <img src>
                 // and fire onerror before this function could strip the handler.
-                const root = new DOMParser().parseFromString(String(html), 'text/html').body;
+                // The tag of the body first: a style before any other content would go to the head and be lost.
+                const root = new DOMParser().parseFromString('<body>' + String(html), 'text/html').body;
                 // Hardening. Remove elements that execute or re-parse
                 // into script: <template>/<svg>/<math> content is not walked by
                 // querySelectorAll('*'), so on* handlers nested there would survive
@@ -648,9 +744,17 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 // noembed and noframes are raw-text elements of the same kind; none belongs in
                 // a menu panel.
                 root.querySelectorAll(
-                    'script, style, iframe, frame, frameset, object, embed, template, svg, math, link, meta, base, '
+                    'script, iframe, frame, frameset, object, embed, template, svg, math, link, meta, base, '
                     + 'noscript, noembed, noframes'
                 ).forEach(el => el.remove());
+                // The server lets no stored style through but Page Builder's, and marks those: each rule in them is for
+                // elements that it names one by one. Any other style here comes from a widget and could be for the
+                // whole page. The text of a style is read as HTML once more, so it may not begin a tag.
+                root.querySelectorAll('style').forEach(el => {
+                    if (!el.hasAttribute('data-megamenu-styles') || el.textContent.includes('<')) {
+                        el.remove();
+                    }
+                });
                 // Strip control chars/whitespace before the scheme test: a browser
                 // does that itself when resolving the URL, so href="java\tscript:..."
                 // executes while a raw /^javascript:/ test misses it.
@@ -665,6 +769,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                             el.removeAttribute(attr.name);
                         } else if (urlAttributes.includes(name) && badScheme(attr.value)) {
                             el.removeAttribute(attr.name);
+                        }
+                    });
+                });
+                root.querySelectorAll(FILM_PARTS).forEach(el => {
+                    HELD_ATTRIBUTES.forEach(name => {
+                        const value = el.getAttribute(name);
+                        el.removeAttribute(HELD + name);
+                        if (value !== null) {
+                            el.setAttribute(HELD + name, value);
+                            el.removeAttribute(name);
                         }
                     });
                 });
@@ -1017,6 +1131,10 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 ['@load.capture']() {
                     this.placeOpenPanel();
                 },
+                // Buttons and a slider in a CMS block have got their size.
+                ['@megamenu-content-changed']() {
+                    this.placeOpenPanel();
+                },
                 // A sticky header moves against the window while the page scrolls.
                 ['@scroll.window.passive']() {
                     if (this.open && !this.placing) {
@@ -1036,8 +1154,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopPanel() {
         return {
             panel: null,
+            // What ends the videos and maps of the block.
+            endings: [],
             init() {
                 this.panel = this.panelCache[this.panelItemId] || null;
+            },
+            // Alpine calls this when the content goes, for example because it is too old and is asked for again.
+            destroy() {
+                this.endings.splice(0).forEach(end => end());
             },
             featuredType() {
                 return this.panel && this.panel.featured ? this.panel.featured.type : 'none';
@@ -1049,6 +1173,597 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 return this.isCmsBlock()
                     ? this.sanitizeCmsHtml(this.panel.featured.cms_block_content, this.panelItemId)
                     : '';
+            },
+            // x-effect of the CMS block. Hyvä sets up what Page Builder made once, when the page has loaded, and this
+            // block comes later. In a closed panel nothing has a size, so it waits until the block is first seen.
+            setUpCmsBlock() {
+                const block = this.$el;
+                const observer = new ResizeObserver(() => {
+                    if (block.offsetWidth > 0) {
+                        observer.disconnect();
+                        this.setUpPageBuilder(block);
+                    }
+                });
+                observer.observe(block);
+            },
+            // No double quotes in these selectors: Hyvä looks for such attributes, written with them, in all that a
+            // page prints, and would load its scripts for Page Builder on every page.
+            setUpPageBuilder(block) {
+                block.querySelectorAll('[data-content-type=buttons][data-same-width=true]')
+                    .forEach(buttons => this.equalizeButtons(buttons));
+                block.querySelectorAll('[data-content-type=slider]').forEach((slider, index) => {
+                    this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
+                });
+                block.querySelectorAll('[data-content-type=banner], [data-content-type=slide]')
+                    .forEach(place => this.setUpHover(place));
+                block.querySelectorAll('[data-background-images]').forEach(place => this.showPicture(place));
+                this.setUpFilms(block);
+                this.setUpMaps(block);
+                this.setUpVideos(block);
+                block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+            },
+            // The background picture of an element. Page Builder keeps the address in an attribute, as JSON with a
+            // backslash before each quote, and gives it to a page in a style that a panel does not get. The one for the
+            // phone is for windows that are too narrow for this menu. The address goes into the value of one property,
+            // between quotes, so it can add nothing else.
+            showPicture(place) {
+                let pictures = null;
+                try {
+                    pictures = JSON.parse(place.dataset.backgroundImages.replace(/\\(.)/g, '$1'));
+                } catch (error) {
+                    // Not as Page Builder writes it: the element stays without a picture.
+                }
+                const address = this.safeUrl(pictures ? pictures.desktop_image : '');
+                if (address !== '#') {
+                    place.style.backgroundImage = 'url("' + address.replace(/"/g, '%22') + '")';
+                }
+            },
+            // "Show Button" and "Show Overlay" on "On Hover": Page Builder stores them hidden. They show while the
+            // pointer or the keyboard focus is in the banner or slide, and always where no pointer can rest on it. The
+            // button is only transparent in between, so that the Tab key reaches it.
+            setUpHover(place) {
+                const isOnHover = setting => place.dataset[setting] === 'hover';
+                const button = isOnHover('showButton')
+                    && place.querySelector('.pagebuilder-banner-button, .pagebuilder-slide-button');
+                const overlay = isOnHover('showOverlay') && place.querySelector('.pagebuilder-overlay');
+                if (!button && !overlay) {
+                    return;
+                }
+                const show = isShown => {
+                    if (button) {
+                        button.style.visibility = 'visible';
+                        button.style.opacity = isShown ? '1' : '0';
+                    }
+                    if (overlay) {
+                        overlay.style.backgroundColor = isShown ? overlay.dataset.overlayColor : 'transparent';
+                    }
+                };
+                if (!HOVER_MEDIA.matches) {
+                    show(true);
+                    return;
+                }
+                let isPointed = false;
+                let isFocused = false;
+                const listen = (name, change) => place.addEventListener(name, () => {
+                    change();
+                    show(isPointed || isFocused);
+                });
+                listen('mouseenter', () => {
+                    isPointed = true;
+                });
+                listen('mouseleave', () => {
+                    isPointed = false;
+                });
+                // Not after a click with the mouse, which gives the focus, too.
+                listen('focusin', () => {
+                    isFocused = place.querySelector(':focus-visible') !== null;
+                });
+                listen('focusout', () => {
+                    isFocused = false;
+                });
+                show(false);
+            },
+            // "All buttons are same size": each is as wide as the widest.
+            equalizeButtons(buttons) {
+                const links = [...buttons.querySelectorAll('[data-element="link"], [data-element="empty_link"]')];
+                const widest = Math.max(0, ...links.map(link => link.offsetWidth));
+                links.forEach(link => {
+                    link.style.minWidth = widest + 'px';
+                });
+            },
+            // x-effect of the panel's content, for each opening. Hyvä's class takes no order from an arrow until the
+            // browser says that the slides have come to rest, and it may never say so in a panel that was closed
+            // meanwhile. The class listens for one of these two events.
+            letSlidersRest() {
+                if (!this.open) {
+                    return;
+                }
+                const atRest = 'onscrollend' in window ? 'scrollend' : 'scroll';
+                this.$el.querySelectorAll('[data-content-type=slider] > [data-track]')
+                    .forEach(track => track.dispatchEvent(new Event(atRest)));
+            },
+            // A slider of banners works with Hyvä's own class for sliders and has the arrows of the theme. The id is
+            // for one that has none: the same block can be on the page itself, too.
+            setUpSlider(slider, id) {
+                /* global SnapSlider */
+                if (typeof SnapSlider === 'undefined') {
+                    // The slides stay as the theme's styles show them.
+                    return;
+                }
+                const hasDots = slider.dataset.showDots === 'true';
+                const track = document.createElement('div');
+                track.className = 'snap-track';
+                track.dataset.track = '';
+                track.append(...slider.children);
+
+                slider.id = slider.id || id;
+                const end = document.createElement('span');
+                end.id = slider.id + '-end';
+                end.tabIndex = -1;
+                const parts = document.querySelector('[data-megamenu-slider-parts]').content.cloneNode(true);
+                const [skip, ...arrows] = parts.children;
+                skip.setAttribute('href', '#' + end.id);
+                // The focus alone moves: the address of the page is not the slider's.
+                skip.addEventListener('click', event => {
+                    event.preventDefault();
+                    end.focus();
+                });
+                slider.append(skip, track, end);
+
+                if (slider.dataset.showArrows === 'true') {
+                    slider.append(...arrows);
+                    const pager = slider.querySelector('[data-init-pager]');
+                    if (pager && hasDots) {
+                        pager.setAttribute('data-pager', '');
+                        pager.removeAttribute('data-init-pager');
+                    }
+                }
+                this.keepFocus(slider, track, new SnapSlider(slider, { autoPager: hasDots, groupPager: true }));
+            },
+            // Hyvä's class switches an arrow off at the last slide, and a slide with its links while it is out of view.
+            // The browser takes the focus off them, to no element at all, and Escape could not bring it back to the
+            // menu: the slides get it. The browser may do so before the class tells of the new slide, so the element
+            // is remembered, unless the shopper left it while it still worked.
+            // The class also moves the focus to its own dot when a dot of any slider on the page has it, and fails
+            // there without dots of its own. So a dot takes the focus from a script only inside this slider, and a
+            // slider without dots gets an empty place for them, which is not on the page.
+            // When something comes into its slides, as a video does, the class of some versions makes all its dots
+            // anew: the new dot gets the focus that the old one had.
+            keepFocus(slider, track, turned) {
+                const isOff = element => element.disabled || element.closest('[inert]') !== null;
+                let focused = null;
+                // The same for an element that is taken away. A browser may or may not say then that the focus leaves
+                // it. If it does, that is in the same moment, so this one is forgotten only after it.
+                let last = null;
+                slider.addEventListener('focusin', event => {
+                    focused = event.target;
+                    last = event.target;
+                });
+                slider.addEventListener('focusout', event => {
+                    if (!isOff(event.target)) {
+                        focused = null;
+                    }
+                    setTimeout(() => {
+                        if (last === event.target && document.activeElement !== last) {
+                            last = null;
+                        }
+                    }, 0);
+                });
+                slider.addEventListener('slideChange', () => {
+                    if (focused && isOff(focused) && [focused, document.body].includes(document.activeElement)) {
+                        track.focus({ preventScroll: true });
+                    }
+                });
+                const pager = turned.pager = turned.pager || document.createElement('div');
+                const giveFocus = (dot, options) => HTMLElement.prototype.focus.call(dot, options);
+                const guardDots = () => pager.querySelectorAll('button').forEach(dot => {
+                    dot.focus = options => {
+                        if (slider.contains(document.activeElement)) {
+                            giveFocus(dot, options);
+                        }
+                    };
+                });
+                guardDots();
+                new MutationObserver(() => {
+                    guardDots();
+                    if (last && !last.isConnected && document.activeElement === document.body) {
+                        const slide = last.getAttribute('data-target-id');
+                        const same = slide && [...pager.querySelectorAll('button')]
+                            .find(dot => dot.getAttribute('data-target-id') === slide);
+                        if (same) {
+                            giveFocus(same, { preventScroll: true });
+                        }
+                    }
+                }).observe(pager, { childList: true });
+            },
+            // Calls changed(isShown) each time the panel of this block opens or closes, in whatever way, and gives what
+            // ends that.
+            watchPanel(block, wasShown, changed) {
+                let isShown = wasShown;
+                const observer = new ResizeObserver(() => {
+                    if ((block.offsetWidth > 0) !== isShown) {
+                        isShown = !isShown;
+                        changed(isShown);
+                    }
+                });
+                observer.observe(block);
+                return () => observer.disconnect();
+            },
+            // Video and sound files that the shopper can start, in Page Builder's element for a video or typed as HTML.
+            // They load now that the panel is open, and nothing of them plays in a closed one. One that plays by itself
+            // goes on at the next opening, any other stays where the shopper left it.
+            setUpFilms(block) {
+                const films = [...block.querySelectorAll('video, audio')];
+                if (films.length === 0) {
+                    return;
+                }
+                block.querySelectorAll(FILM_PARTS).forEach(el => {
+                    HELD_ATTRIBUTES.forEach(name => {
+                        const value = el.getAttribute(HELD + name);
+                        if (value !== null) {
+                            el.removeAttribute(HELD + name);
+                            el.setAttribute(name, value);
+                        }
+                    });
+                });
+                films.forEach(film => {
+                    // The keys for media of a keyboard reach a video in a closed panel, too.
+                    film.addEventListener('play', () => {
+                        if (block.offsetWidth === 0) {
+                            film.pause();
+                        }
+                    });
+                    // Now it has its size.
+                    film.addEventListener('loadedmetadata', () => {
+                        block.dispatchEvent(new CustomEvent('megamenu-content-changed', { bubbles: true }));
+                    });
+                    if (!film.hasAttribute('src')) {
+                        film.load();
+                    }
+                });
+                // Does it play by itself, or would it once it has loaded or comes into view? One with a sound that has
+                // never played was refused by the browser, and is for the shopper to start.
+                const goesOn = film => film.autoplay && !film.ended
+                    && (!film.paused || film.readyState < CAN_PLAY || (film.muted && film.played.length === 0));
+                const stop = () => films.forEach(film => film.pause());
+                let interrupted = [];
+                this.endings.push(this.watchPanel(block, true, isShown => {
+                    if (isShown) {
+                        interrupted.forEach(film => film.play().catch(() => {}));
+                    } else {
+                        interrupted = films.filter(goesOn);
+                        // Also one that does not play yet: it would begin by itself.
+                        stop();
+                    }
+                }), stop);
+            },
+            // Page Builder's maps. Google is asked for its library a moment after a panel with a map has opened, and a
+            // map is made in the open panel, where it has a size. One without a place, or in a store without a key for
+            // Google Maps or with one that Google has refused, takes no room.
+            setUpMaps(block) {
+                const maps = [...block.querySelectorAll('[data-content-type=map]')].map(place => {
+                    return { place, locations: this.mapLibrary ? this.mapLocations(place) : [] };
+                });
+                maps.filter(({ locations }) => locations.length === 0).forEach(({ place }) => {
+                    place.style.display = 'none';
+                });
+                const shown = maps.filter(({ locations }) => locations.length > 0);
+                if (shown.length === 0) {
+                    return;
+                }
+                let isDrawn = false;
+                let timer = 0;
+                const draw = async () => {
+                    const google = await this.loadMapLibrary();
+                    if (google && this.mapLibrary && !isDrawn && block.offsetWidth > 0) {
+                        isDrawn = true;
+                        shown.forEach(({ place, locations }) => this.drawMap(google, place, locations));
+                    }
+                };
+                this.endings.push(this.watchPanel(block, false, isShown => {
+                    clearTimeout(timer);
+                    if (isShown && !isDrawn) {
+                        timer = setTimeout(draw, CONTACT_DELAY_MS);
+                    }
+                }), () => clearTimeout(timer));
+            },
+            // The locations of a map that have a place on it.
+            mapLocations(place) {
+                let locations = null;
+                try {
+                    locations = JSON.parse(place.dataset.locations);
+                } catch (error) {
+                    // Not as Page Builder writes it: a map without a place.
+                }
+                return (Array.isArray(locations) ? locations : []).map(location => {
+                    const { latitude, longitude } = (location && location.position) || {};
+                    return { location, position: { lat: parseFloat(latitude), lng: parseFloat(longitude) } };
+                }).filter(({ position }) => Number.isFinite(position.lat) && Number.isFinite(position.lng));
+            },
+            // The parts of Google's library that a map needs, or null if they do not come. The page can have asked for
+            // the library, for a map of its own: it may be there only once.
+            async loadMapLibrary() {
+                const isThere = () => Boolean(
+                    window.google && window.google.maps && window.google.maps.importLibrary
+                );
+                const [address] = this.mapLibrary.split('?');
+                if (!isThere() && address && ![...document.scripts].some(({ src }) => src.startsWith(address))) {
+                    const script = document.createElement('script');
+                    script.src = this.mapLibrary + '&loading=async';
+                    script.addEventListener('error', () => script.remove());
+                    document.head.append(script);
+                }
+                for (let waited = 0; !isThere() && waited < MAP_WAIT_MS; waited += MAP_LOOK_MS) {
+                    await new Promise(resolve => setTimeout(resolve, MAP_LOOK_MS));
+                }
+                try {
+                    const load = name => window.google.maps.importLibrary(name);
+                    const [{ Map, InfoWindow }, { Marker }, { LatLngBounds }] = await Promise.all(
+                        ['maps', 'marker', 'core'].map(load)
+                    );
+                    return { Map, InfoWindow, Marker, LatLngBounds };
+                } catch (error) {
+                    return null;
+                }
+            },
+            drawMap({ Map, InfoWindow, Marker, LatLngBounds }, place, locations) {
+                const hasControls = place.dataset.showControls === 'true';
+                let styles = [];
+                try {
+                    styles = JSON.parse(this.mapStyle || '[]');
+                } catch (error) {
+                    // Google's own style.
+                }
+                const map = new Map(place, {
+                    zoom: 8,
+                    center: locations[0].position,
+                    scrollwheel: false,
+                    styles,
+                    disableDefaultUI: !hasControls,
+                    mapTypeControl: hasControls
+                });
+                const details = new InfoWindow();
+                const area = new LatLngBounds();
+                locations.forEach(({ location, position }) => {
+                    const marker = new Marker({ map, position, title: location.location_name || '' });
+                    marker.addListener('click', () => {
+                        details.setContent(this.mapDetails(location));
+                        details.open(map, marker);
+                    });
+                    area.extend(position);
+                });
+                if (locations.length > 1) {
+                    map.fitBounds(area);
+                }
+            },
+            // What the merchant wrote about a location, as text: the name, the comment, the telephone number, and the
+            // address with a line for each field.
+            mapDetails(location) {
+                const add = (place, name, classes, text) => {
+                    if (text) {
+                        const line = document.createElement(name);
+                        line.className = classes;
+                        line.textContent = text;
+                        place.append(line);
+                    }
+                };
+                const details = document.createElement('div');
+                add(details, 'h3', 'text-lg font-semibold', location.location_name);
+                add(details, 'p', 'mt-2', location.comment);
+                add(details, 'p', 'mt-2', location.phone && this.phoneLabel + ' ' + location.phone);
+                const address = document.createElement('div');
+                address.className = 'mt-2';
+                ['address', 'city', 'state', 'zipcode', 'country']
+                    .forEach(field => add(address, 'div', '', location[field]));
+                if (address.children.length > 0) {
+                    details.append(address);
+                }
+                return details;
+            },
+            // Video backgrounds begin a moment after the panel has opened, play only while it is open, and are those
+            // that Hyvä plays on a page: of banners, of slides, and of rows with "Enable Parallax". Nothing is loaded
+            // for them before, and nothing for the video of a slide until its slide is first seen.
+            setUpVideos(block) {
+                const places = [...block.querySelectorAll('[data-background-type=video]')].filter(place =>
+                    place.closest('[data-content-type=banner], [data-content-type=slide]')
+                    || place.dataset.enableParallax === '1');
+                if (places.length === 0) {
+                    return;
+                }
+                const isShown = () => block.offsetWidth > 0;
+                let timer = 0;
+                let videos = null;
+                const followAll = () => videos.forEach(video => video.follow());
+                const turned = new MutationObserver(() => followAll());
+                const start = async () => {
+                    // The panel can be closed by the time the scripts are there: the next opening starts the videos.
+                    if (await this.loadVideoScripts() && !videos && isShown()) {
+                        videos = places.map(place => this.followVideo(place, isShown));
+                        // Hyvä's class for sliders makes a slide inert while it is out of view. It does not tell of
+                        // each new slide, so this is what counts.
+                        places.map(place => place.closest('[data-content-type=slide]')).filter(slide => slide)
+                            .forEach(slide => turned.observe(slide, { attributeFilter: ['inert'] }));
+                    }
+                };
+                this.endings.push(this.watchPanel(block, false, isOpen => {
+                    clearTimeout(timer);
+                    if (videos) {
+                        followAll();
+                    } else if (isOpen) {
+                        timer = setTimeout(start, CONTACT_DELAY_MS);
+                    }
+                }), () => {
+                    turned.disconnect();
+                    clearTimeout(timer);
+                    (videos || []).forEach(video => video.end());
+                });
+            },
+            // The video of a place, which starts at once if the place is seen, else when it has been seen for a moment.
+            // follow() is for when the panel or the slide comes or goes.
+            followVideo(place, isShown) {
+                const isSeen = () => isShown() && place.closest('[inert]') === null;
+                let video = isSeen() ? this.startVideo(place, isSeen) : null;
+                let timer = 0;
+                return {
+                    follow: () => {
+                        if (video) {
+                            video.follow();
+                        } else if (!isSeen()) {
+                            clearTimeout(timer);
+                            timer = 0;
+                        } else if (timer === 0) {
+                            timer = setTimeout(() => {
+                                video = this.startVideo(place, isSeen);
+                            }, SLIDE_DELAY_MS);
+                        }
+                    },
+                    end: () => {
+                        clearTimeout(timer);
+                        if (video) {
+                            video.end();
+                        }
+                    }
+                };
+            },
+            // Whether both scripts are there, the second after the first.
+            async loadVideoScripts() {
+                const [background, video] = this.videoScripts;
+                for (const [name, address] of [['jarallax', background], ['VideoWorker', video]]) {
+                    if (!window[name] && address) {
+                        await this.loadScript(name, address);
+                    }
+                    if (!window[name]) {
+                        return false;
+                    }
+                }
+                return true;
+            },
+            // A script that is on its way, for the page or for another panel, is not loaded twice. One of the page can
+            // have failed before anybody listened, so the menu waits for it only so long. One of the menu's own that
+            // brought nothing goes, and is asked for again at another opening.
+            async loadScript(name, address) {
+                const arrival = script => new Promise(resolve => {
+                    script.addEventListener('load', resolve);
+                    script.addEventListener('error', resolve);
+                });
+                const scripts = [...document.scripts].filter(({ src }) => src === address);
+                let own = scripts.find(({ dataset }) => 'megamenu' in dataset);
+                if (scripts.length > 0 && !own) {
+                    await Promise.race([
+                        arrival(scripts[0]),
+                        new Promise(resolve => setTimeout(resolve, SCRIPT_WAIT_MS))
+                    ]);
+                    if (window[name]) {
+                        return;
+                    }
+                    // Another panel can have asked for it meanwhile.
+                    own = [...document.scripts].find(({ src, dataset }) => src === address && 'megamenu' in dataset);
+                }
+                if (!own) {
+                    own = document.createElement('script');
+                    own.dataset.megamenu = '';
+                    own.src = address;
+                    const tidy = () => {
+                        if (!window[name]) {
+                            own.remove();
+                        }
+                    };
+                    own.addEventListener('load', tidy);
+                    own.addEventListener('error', tidy);
+                    document.head.append(own);
+                }
+                await arrival(own);
+            },
+            // Gives a place that is seen its video and fallback picture.
+            startVideo(place, isSeen) {
+                let isReady = false;
+                // The theme's styles for a banner or a slide with a video look for this class.
+                place.classList.add('jarallax');
+                window.jarallax(place, {
+                    imgSrc: place.dataset.videoFallbackSrc,
+                    speed: parseFloat(place.dataset.parallaxSpeed) || 0.5,
+                    videoLazyLoading: place.dataset.videoLazyLoad,
+                    disableVideo: () => !isReady || !isSeen()
+                });
+                const background = place.jarallax;
+                const video = background.video;
+                if (!video) {
+                    return { follow() {}, end() {} };
+                }
+
+                // A background is nothing for the Tab key or a screen reader. And a browser rejects the start of a file
+                // that is stopped before it could play: nobody has to read that.
+                const getVideo = video.getVideo;
+                video.getVideo = insert => getVideo.call(video, film => {
+                    insert(film);
+                    film.setAttribute('tabindex', '-1');
+                    film.setAttribute('aria-hidden', 'true');
+                    const begin = film.play;
+                    if (begin) {
+                        film.play = () => begin.call(film).catch(() => {});
+                    }
+                });
+
+                let wasSeen = true;
+                let isStopping = false;
+                // The script looks at its places when they move up or down, not when a slide comes in from the side.
+                const goOn = () => {
+                    const { videoPlayOnlyVisible, videoLoop } = background.options;
+                    // Without a fallback picture of its own the place waits for one of YouTube or Vimeo.
+                    if (background.image.$container) {
+                        background.onScroll();
+                    }
+                    if (!videoPlayOnlyVisible && !background.videoError && (videoLoop || !background.videoEnded)) {
+                        video.play();
+                    }
+                };
+                const stop = () => {
+                    isStopping = true;
+                    video.pause();
+                };
+                const follow = () => {
+                    if (isSeen() !== wasSeen) {
+                        wasSeen = !wasSeen;
+                        if (wasSeen) {
+                            goOn();
+                        } else {
+                            stop();
+                        }
+                    }
+                };
+                // The script plays a video when it is loaded, when it begins again and when the window changes.
+                const play = video.play;
+                video.play = (...from) => {
+                    if (isSeen()) {
+                        play.apply(video, from);
+                    }
+                };
+                // The player of Vimeo begins by itself.
+                video.on('play', () => {
+                    isStopping = false;
+                    if (!isSeen()) {
+                        stop();
+                    }
+                });
+                // The players of YouTube and Vimeo stop a moment after they are told to: the panel can be open again.
+                video.on('pause', () => {
+                    const isLate = isStopping && isSeen();
+                    isStopping = false;
+                    if (isLate) {
+                        goOn();
+                    }
+                });
+                isReady = true;
+                goOn();
+                return {
+                    follow,
+                    end() {
+                        stop();
+                        if (background.image.$container) {
+                            window.jarallax(place, 'destroy');
+                        }
+                    }
+                };
             },
             gridStyle() {
                 return this.megaMenuPanelGridStyle(this.panel);

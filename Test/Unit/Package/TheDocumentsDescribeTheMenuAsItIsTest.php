@@ -278,9 +278,11 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
         self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
         self::assertStringContainsString("if (name.startsWith('on') || name === 'srcdoc') {", $menu);
+        self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
         $removed = [
             'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
+            "every `style` element but Page Builder's, which the server has marked",
             'every attribute whose name starts with `on`, and `srcdoc`',
             'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
             'where the value starts with ' . $this->inWords(

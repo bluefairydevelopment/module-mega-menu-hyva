@@ -28,12 +28,41 @@ const browser = {
     hasFocus: true,
     // What holds the keyboard focus.
     focused: null,
+    // What watches the size of an element: [element, what it calls]. One that no longer looks is gone.
+    observed: [],
+    // The sliders that Hyvä's class was asked for: [element, options].
+    sliders: [],
+    // The page's window, and the scripts that are in the page.
+    window: null,
+    scripts: [],
+    // The places whose changes are watched: [node, options, what runs then].
+    changes: [],
+    // The maps in the panels of the page, for the menu to take away.
+    maps: [],
+    // Whether the shopper has a pointer that can rest on an element, as a mouse can.
+    canHover: true,
+    // Whether the theme has that class, and how many elements its arrows' template has side by side.
+    hasSliders: true,
+    arrows: 1,
     location: { href: 'https://shop.example/en/gear.html?p=2', origin: 'https://shop.example' }
 };
 
 afterEach(() => {
     browser.later = 0;
     browser.focused = null;
+    browser.observed = [];
+    browser.sliders = [];
+    browser.hasSliders = true;
+    browser.arrows = 1;
+    browser.scripts = [];
+    browser.changes = [];
+    browser.maps = [];
+    browser.canHover = true;
+    delete browser.window.google;
+    delete browser.window.gm_authFailure;
+    delete browser.window.jarallax;
+    delete browser.window.VideoWorker;
+    timers.clear();
 });
 
 // The page's clock and screen: a timer or a frame comes when the test says so.
@@ -54,6 +83,9 @@ function nextFrame() {
     frames.splice(0).forEach((run) => run());
 }
 
+// What has the focus when no element has it.
+const body = part('body');
+
 function loadComponents() {
     const match = html.match(/\n<script>\n([\s\S]*?)\n<\/script>\n<\?php \$hyvaCsp->registerInlineScript\(\) \?>/);
     assert.ok(match, 'the inline script was not found');
@@ -61,7 +93,11 @@ function loadComponents() {
     let onInit = null;
     const sandbox = {
         window: {
-            matchMedia: () => ({ matches: true }),
+            matchMedia: () => ({
+                get matches() {
+                    return browser.canHover;
+                }
+            }),
             innerHeight: 700,
             location: browser.location,
             get sessionStorage() {
@@ -79,6 +115,17 @@ function loadComponents() {
                 return browser.focused;
             },
             hasFocus: () => browser.hasFocus,
+            body,
+            createElement: (name) => (name === 'script' ? new Script() : part(name)),
+            get scripts() {
+                return browser.scripts;
+            },
+            head: { append: (script) => browser.scripts.push(script) },
+            querySelector: (selector) => (selector === '[data-megamenu-slider-parts]' ? sliderParts() : null),
+            querySelectorAll: (selector) => {
+                assert.equal(selector, '.megamenu-cms-block [data-content-type=map]');
+                return browser.maps;
+            },
             addEventListener: (name, fn) => {
                 if (name === 'alpine:init') {
                     onInit = fn;
@@ -94,11 +141,48 @@ function loadComponents() {
         Date: { now: () => Date.now() + browser.later },
         AbortController,
         DOMParser: class {
-            parseFromString() {
+            parseFromString(text) {
+                browser.given = text;
                 return { body: browser.parsed };
             }
         },
         URL,
+        CustomEvent: class {
+            constructor(type, options) {
+                Object.assign(this, { type, ...options });
+            }
+        },
+        ResizeObserver: class {
+            constructor(run) {
+                this.run = run;
+            }
+            observe(watched) {
+                browser.observed.push([watched, this.run]);
+            }
+            disconnect() {
+                browser.observed = browser.observed.filter(([, run]) => run !== this.run);
+            }
+        },
+        MutationObserver: class {
+            constructor(run) {
+                this.run = run;
+            }
+            observe(watched, options) {
+                browser.changes.push([watched, options, this.run]);
+            }
+            disconnect() {
+                browser.changes = browser.changes.filter(([, , run]) => run !== this.run);
+            }
+        },
+        get SnapSlider() {
+            return browser.hasSliders ? Slider : undefined;
+        },
+        HTMLElement: { prototype: { focus: part('any').focus } },
+        Event: class {
+            constructor(type) {
+                this.type = type;
+            }
+        },
         setTimeout: (run, ms) => {
             lastTimer += 1;
             timers.set(lastTimer, { run, ms });
@@ -108,10 +192,88 @@ function loadComponents() {
         requestAnimationFrame: (run) => frames.push(run),
         console
     };
+    browser.window = sandbox.window;
     vm.runInNewContext(match[1], sandbox);
     assert.equal(typeof onInit, 'function', 'nothing listens for alpine:init');
     onInit();
     return registered;
+}
+
+// A script that is put into the page. It loads, or fails to, when the test says so.
+class Script extends EventTarget {
+    dataset = {};
+    remove() {
+        browser.scripts = browser.scripts.filter((script) => script !== this);
+    }
+    arrives(name, content) {
+        browser.window[name] = content;
+        this.dispatchEvent(new Event('load'));
+        return settled();
+    }
+    fails() {
+        this.dispatchEvent(new Event('error'));
+        return settled();
+    }
+}
+
+// An element that the script makes or fills.
+function part(name, attributes = {}, children = []) {
+    return {
+        name,
+        dataset: {},
+        id: '',
+        children,
+        listeners: {},
+        written: attributes,
+        setAttribute: (key, value) => {
+            attributes[key] = value;
+        },
+        removeAttribute: (key) => delete attributes[key],
+        append(...added) {
+            this.children = [...this.children, ...added];
+        },
+        addEventListener(type, run) {
+            this.listeners[type] = run;
+        },
+        focus() {
+            browser.focused = this;
+        },
+        contains(other) {
+            return other === this || this.children.some((child) => child.contains(other));
+        },
+        closest: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => []
+    };
+}
+
+/** The dot for this slide. */
+function dotFor(number) {
+    const dot = part('dot', { 'data-target-id': `slide-${number}` });
+    dot.getAttribute = (name) => dot.written[name];
+    dot.isConnected = true;
+    return dot;
+}
+
+// Hyvä's class for sliders, as far as the menu knows it: with dots it has a pager, else none.
+class Slider {
+    constructor(...given) {
+        browser.sliders.push(given);
+        this.pager = null;
+        if (given[1].autoPager) {
+            const dots = [1, 2].map((number) => dotFor(number));
+            this.pager = { dots, querySelectorAll: () => this.pager.dots };
+            given[0].append(...dots);
+        }
+        given[0].made = this;
+    }
+}
+
+// What the server prints for a slider: a link to pass it over, then Hyvä's arrows with the place for dots.
+function sliderParts() {
+    const dots = part('dots', { 'data-init-pager': '' });
+    const arrows = [part('arrows', {}, [dots]), part('more')].slice(0, browser.arrows);
+    return { content: { cloneNode: () => ({ children: [part('skip'), ...arrows] }) } };
 }
 
 // Alpine merges a nested component's scope with its parents'; a prototype chain does the same
@@ -345,12 +507,12 @@ test('resizing and a picture that arrives place the open panel again, and only t
     const seen = [];
     it.placePanel = (el) => seen.push(el);
     it.$root.querySelector = () => 'panel-div';
-    const events = ['@resize.window', '@load.capture'];
+    const events = ['@resize.window', '@load.capture', '@megamenu-content-changed'];
     events.forEach((name) => it.eventListeners[name].call(it));
     assert.deepEqual(seen, []);
     it.open = true;
     events.forEach((name) => it.eventListeners[name].call(it));
-    assert.deepEqual(seen, ['panel-div', 'panel-div']);
+    assert.deepEqual(seen, ['panel-div', 'panel-div', 'panel-div']);
 });
 
 test('scrolling places the open panel once for each picture the screen draws', () => {
@@ -1097,10 +1259,11 @@ test('a product slider stands in rows, with ids of its panel', () => {
     root().showSliderInRows(slider, 42);
 
     assert.equal(next.isRemoved, true);
-    assert.deepEqual(
-        slider.written(),
-        { id: 'lamps-panel-42', 'data-slider-type': 'generic', 'data-product-rows': '' }
-    );
+    assert.deepEqual(slider.written(), {
+        id: 'lamps-panel-42',
+        'data-slider-type': 'generic',
+        'data-product-rows': ''
+    });
     assert.deepEqual(skip.written(), { href: '#lamps-slider-end-panel-42', class: 'sr-only' });
     assert.deepEqual(track.written(), { 'data-track': '' });
     assert.deepEqual(card.written(), { id: 'lamps-7-panel-42' });
@@ -1141,6 +1304,28 @@ test('only a slider with products stands in rows; one with banners stays as it i
     assert.deepEqual(track.written(), { 'data-track': '' });
 });
 
+test("of the styles of a CMS block only those that the server has named as Page Builder's stay", () => {
+    const style = (attributes, textContent) => ({
+        ...element(attributes),
+        textContent,
+        hasAttribute: (name) => name in attributes,
+        isRemoved: false,
+        remove() {
+            this.isRemoved = true;
+        }
+    });
+    const rule = '#html-body [data-pb-style=A1]{color:red}';
+    const named = { 'data-megamenu-styles': '' };
+    const styles = [style(named, rule), style({}, rule), style(named, rule + '<b>')];
+    browser.parsed = element({}, { style: styles, '*': styles });
+    root().sanitizeCmsHtml('<style></style>', 9);
+    assert.equal(browser.given, '<body><style></style>', 'what comes before the first element goes to the head');
+    assert.deepEqual(
+        styles.map(({ isRemoved }) => isRemoved),
+        [false, true, true]
+    );
+});
+
 test('the classes for rows are for a slider with products only', () => {
     const classes = html.match(/\S*\[data-track\]\]:\S+/g) ?? [];
     assert.equal(classes.length, 6, 'control: the classes were not found');
@@ -1158,6 +1343,1230 @@ test('a CMS block is cleaned for its own panel', () => {
     };
     assert.equal(cms.cmsBlockHtml(), 'clean');
     assert.deepEqual(asked, [['<p>Hi</p>', 9]]);
+});
+
+/** The panel component of a category with a CMS block. */
+const withCmsBlock = () => panelFor({ columns: [], featured: { type: 'cms_block', cms_block_content: '' } });
+
+test('a CMS block is set up once, when it is seen for the first time', () => {
+    const cms = withCmsBlock();
+    const done = [];
+    cms.setUpPageBuilder = (block) => done.push(block);
+    const block = { offsetWidth: 0 };
+    cms.$el = block;
+    cms.setUpCmsBlock();
+    const [[watched, sized]] = browser.observed;
+    assert.equal(watched, block);
+
+    sized();
+    assert.deepEqual(done, [], 'set up in a closed panel');
+    assert.equal(browser.observed.length, 1);
+    block.offsetWidth = 600;
+    sized();
+    assert.deepEqual(done, [block]);
+    assert.deepEqual(browser.observed, [], 'it is still watched');
+});
+
+test('the sliders, buttons and videos of a block are set up, then the panel is placed again', () => {
+    const cms = withCmsBlock();
+    const done = [];
+    cms.equalizeButtons = (buttons) => done.push(buttons);
+    cms.setUpSlider = (slider, id) => done.push([slider, id]);
+    cms.setUpFilms = () => done.push('films');
+    cms.setUpMaps = () => done.push('maps');
+    cms.setUpVideos = () => done.push('videos');
+    cms.setUpHover = (place) => done.push(place);
+    cms.showPicture = (place) => done.push(place);
+    const found = {
+        '[data-background-images]': ['a picture'],
+        '[data-content-type=banner], [data-content-type=slide]': ['a banner', 'a slide'],
+        '[data-content-type=buttons][data-same-width=true]': ['buttons'],
+        '[data-content-type=slider]': ['first', 'second']
+    };
+    cms.setUpPageBuilder({
+        querySelectorAll: (selector) => found[selector],
+        dispatchEvent: ({ type, bubbles }) => done.push([type, bubbles])
+    });
+    assert.deepEqual(done, [
+        'buttons',
+        ['first', 'megamenu-slider-9-1'],
+        ['second', 'megamenu-slider-9-2'],
+        'a banner',
+        'a slide',
+        'a picture',
+        'films',
+        'maps',
+        'videos',
+        ['megamenu-content-changed', true]
+    ]);
+});
+
+/** The background picture that an element gets for this content of Page Builder's attribute. */
+function pictureFor(content) {
+    const place = { dataset: { backgroundImages: content }, style: {} };
+    withCmsBlock().showPicture(place);
+    return place.style.backgroundImage;
+}
+
+/** The same for these pictures, as Page Builder stores them: with a backslash before each quote and backslash. */
+const pictureOf = (images) => pictureFor(JSON.stringify(images).replace(/[\\"']/g, '\\$&'));
+
+test('an element has the background picture for the desktop that Page Builder stored', () => {
+    const [desktop, phone] = ['https://shop.example/media/tent one.png', 'https://shop.example/media/small.png'];
+    assert.equal(pictureOf({ desktop_image: desktop, mobile_image: phone }), `url("${desktop}")`);
+    assert.equal(pictureOf({ desktop_image: '/media/tent.png' }), 'url("/media/tent.png")');
+    assert.equal(pictureOf({ desktop_image: 'https://cdn.example/a.png' }), 'url("https://cdn.example/a.png")');
+    assert.equal(pictureOf({ mobile_image: phone }), undefined, 'the picture of the phone shows on the desktop');
+    assert.equal(pictureOf({}), undefined);
+});
+
+test('the address of a background picture cannot end the value, and one that is refused shows nothing', () => {
+    assert.equal(pictureOf({ desktop_image: '/a.png?b");c:d;"\'(' }), 'url("/a.png?b%22);c:d;%22\'(")');
+    const refused = ['javascript:alert(1)', '//cdn.example/a.png', 'a.png', '/a\\b.png', '/a\nb.png', '', 7, null];
+    for (const address of refused) {
+        assert.equal(pictureOf({ desktop_image: address }), undefined, String(address));
+    }
+});
+
+test('an attribute for background pictures that cannot be read leaves the element as it is', () => {
+    for (const content of ['', '{', 'null', '7', '[]', '{\\"desktop_image\\":\\"/a.png']) {
+        assert.equal(pictureFor(content), undefined, content);
+    }
+});
+
+/** A banner or a slide with these settings, a link, a button and an overlay, after the menu has set it up. */
+function tipWith(dataset) {
+    const button = Object.assign(part('button'), { style: {} });
+    const overlay = Object.assign(part('overlay'), { style: {}, dataset: { overlayColor: '#fde68a' } });
+    const tip = Object.assign(part('banner'), { dataset, hasFocusRing: false });
+    tip.querySelector = (selector) => {
+        if (selector === ':focus-visible') {
+            return tip.hasFocusRing ? button : null;
+        }
+        return selector === '.pagebuilder-overlay' ? overlay : button;
+    };
+    withCmsBlock().setUpHover(tip);
+    return { tip, button, overlay, look: () => [button.style.opacity, overlay.style.backgroundColor] };
+}
+
+test('a button and an overlay "On Hover" show while the pointer or the keyboard focus is there', () => {
+    const { tip, button, look } = tipWith({ showButton: 'hover', showOverlay: 'hover' });
+    const [hidden, shown] = [
+        ['0', 'transparent'],
+        ['1', '#fde68a']
+    ];
+    assert.deepEqual(look(), hidden);
+    assert.equal(button.style.visibility, 'visible', 'the keyboard cannot reach the button');
+    tip.listeners.mouseenter();
+    assert.deepEqual(look(), shown);
+    tip.listeners.mouseleave();
+    assert.deepEqual(look(), hidden);
+
+    tip.hasFocusRing = true;
+    tip.listeners.focusin();
+    assert.deepEqual(look(), shown);
+    tip.listeners.mouseenter();
+    tip.listeners.mouseleave();
+    assert.deepEqual(look(), shown, 'the pointer hides what the keyboard shows');
+    tip.listeners.focusout();
+    assert.deepEqual(look(), hidden);
+    tip.hasFocusRing = false;
+    tip.listeners.focusin();
+    assert.deepEqual(look(), hidden, 'a click with the mouse keeps the button there');
+});
+
+test('without a pointer that can rest, the button and the overlay "On Hover" show at once', () => {
+    browser.canHover = false;
+    const { tip, look } = tipWith({ showButton: 'hover', showOverlay: 'hover' });
+    assert.deepEqual(look(), ['1', '#fde68a']);
+    assert.deepEqual(tip.listeners, {});
+});
+
+test('a button or an overlay with another setting stays as Page Builder stored it', () => {
+    assert.deepEqual(tipWith({ showButton: 'always', showOverlay: 'never' }).look(), [undefined, undefined]);
+    assert.deepEqual(tipWith({ showButton: 'hover', showOverlay: 'always' }).look(), ['0', undefined]);
+    assert.deepEqual(tipWith({ showButton: 'never', showOverlay: 'hover' }).look(), [undefined, 'transparent']);
+});
+
+test('buttons of the same size get the width of the widest', () => {
+    const links = [80, 190, 120].map((offsetWidth) => ({ offsetWidth, style: {} }));
+    withCmsBlock().equalizeButtons({ querySelectorAll: () => links });
+    assert.deepEqual(
+        links.map(({ style }) => style.minWidth),
+        ['190px', '190px', '190px']
+    );
+});
+
+/** A slider with two slides, as Page Builder stores it, after the menu has set it up. */
+function sliderWith(dataset, id = '') {
+    const slides = [part('slide'), part('slide')];
+    const slider = Object.assign(part('slider', {}, slides), { id, dataset });
+    // As in a browser, a slide leaves the slider for the track.
+    slider.append = function (...added) {
+        const moved = added.flatMap(({ children }) => children);
+        this.children = [...this.children.filter((child) => !moved.includes(child)), ...added];
+    };
+    slider.querySelector = (selector) => {
+        assert.equal(selector, '[data-init-pager]');
+        return slider.children.flatMap(({ children }) => children).find(({ name }) => name === 'dots') ?? null;
+    };
+    withCmsBlock().setUpSlider(slider, 'megamenu-slider-9-1');
+    const [skip, track, end, arrows] = slider.children;
+    return { slider, slides, skip, track, end, arrows };
+}
+
+test('a slider gets its track, a link to pass it over, and the arrows and dots of the theme', () => {
+    const { slider, slides, skip, track, end, arrows } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    assert.deepEqual(
+        slider.children.map(({ name }) => name),
+        ['skip', 'div', 'span', 'arrows', 'dot', 'dot']
+    );
+    assert.deepEqual(track.children, slides);
+    assert.equal(track.className, 'snap-track');
+    assert.equal(track.dataset.track, '');
+    assert.equal(slider.id, 'megamenu-slider-9-1');
+    assert.equal(end.id, 'megamenu-slider-9-1-end');
+    assert.deepEqual(arrows.children[0].written, { 'data-pager': '' });
+    assert.equal(browser.sliders.length, 1);
+    assert.equal(browser.sliders[0][0], slider);
+    assert.deepEqual({ ...browser.sliders[0][1] }, { autoPager: true, groupPager: true });
+
+    let isStopped = false;
+    assert.equal(skip.written.href, '#megamenu-slider-9-1-end');
+    skip.listeners.click({
+        preventDefault: () => {
+            isStopped = true;
+        }
+    });
+    assert.equal(isStopped, true, 'the link changes the address of the page');
+    assert.equal(browser.focused, end);
+});
+
+test('a slider without arrows or dots gets none, and one with an id keeps it', () => {
+    const { slider, end } = sliderWith({ showArrows: 'false', showDots: 'true' }, 'autumn');
+    assert.equal(
+        slider.children.some(({ name }) => name === 'arrows'),
+        false
+    );
+    assert.equal(slider.id, 'autumn');
+    assert.equal(end.id, 'autumn-end');
+    assert.equal(browser.sliders[0][1].autoPager, true);
+
+    const plain = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.deepEqual(plain.arrows.children[0].written, { 'data-init-pager': '' });
+    assert.equal(browser.sliders[1][1].autoPager, false);
+});
+
+test('all arrows of a theme come into the slider, also side by side', () => {
+    browser.arrows = 2;
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.deepEqual(
+        slider.children.map(({ name }) => name),
+        ['skip', 'div', 'span', 'arrows', 'more']
+    );
+});
+
+test('an arrow that goes out at the last slide hands the keyboard focus to the slides', () => {
+    const { slider, track, arrows } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    browser.focused = arrows;
+    slider.listeners.focusin?.({ target: arrows });
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, arrows, 'an arrow that works has lost the focus');
+    arrows.disabled = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track);
+
+    const elsewhere = Object.assign(part('button'), { disabled: true });
+    slider.listeners.focusin?.({ target: track });
+    slider.listeners.focusout?.({ target: track });
+    browser.focused = elsewhere;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, elsewhere, 'the slider takes a focus that it did not have');
+});
+
+test('a slide that leaves with the keyboard focus on its link hands it to the slides', () => {
+    const { slider, slides, track } = sliderWith({ showArrows: 'true', showDots: 'false' });
+    let isInert = false;
+    const link = part('a');
+    link.closest = (selector) => (selector === '[inert]' && isInert ? slides[0] : null);
+    slides[0].append(link);
+    const focusLink = () => {
+        isInert = false;
+        browser.focused = link;
+        slider.listeners.focusin?.({ target: link });
+    };
+
+    focusLink();
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, link, 'a link in view has lost the focus');
+    isInert = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track, 'the link still has the focus');
+
+    // A browser can have taken the focus off the link before the slider tells of its new slide.
+    focusLink();
+    isInert = true;
+    browser.focused = body;
+    slider.listeners.focusout?.({ target: link });
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track, 'nothing has the focus');
+
+    // The shopper has left the slider: it takes nothing.
+    focusLink();
+    browser.focused = body;
+    slider.listeners.focusout?.({ target: link });
+    isInert = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, body, 'the slider takes a focus that it did not have');
+});
+
+test("Hyvä's class gets the focus for a dot only from inside the slider, and has a pager without dots", () => {
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    const [first, second] = slider.children.filter(({ name }) => name === 'dot');
+    const elsewhere = part('button');
+    browser.focused = elsewhere;
+    first.focus();
+    assert.equal(browser.focused, elsewhere);
+    browser.focused = second;
+    first.focus();
+    assert.equal(browser.focused, first);
+
+    const plain = sliderWith({ showArrows: 'true', showDots: 'false' });
+    assert.ok(plain.slider.made.pager, 'its script fails when a dot of another slider has the focus');
+});
+
+test('a dot that the slider makes anew has the focus of the old one, and its guard', () => {
+    const { slider } = sliderWith({ showArrows: 'true', showDots: 'true' });
+    const { pager } = slider.made;
+    const [[watched, options, changed]] = browser.changes;
+    assert.equal(watched, pager);
+    assert.deepEqual({ ...options }, { childList: true });
+    const remake = () => {
+        pager.dots.forEach((dot) => {
+            dot.isConnected = false;
+        });
+        pager.dots = [1, 2].map((number) => dotFor(number));
+        slider.append(...pager.dots);
+        changed();
+    };
+    const focusDot = () => {
+        [, browser.focused] = pager.dots;
+        slider.listeners.focusin({ target: browser.focused });
+    };
+
+    focusDot();
+    browser.focused = body;
+    remake();
+    assert.equal(browser.focused, pager.dots[1]);
+
+    // A browser can say that the focus leaves the dot while the dot goes.
+    focusDot();
+    slider.listeners.focusout({ target: browser.focused });
+    browser.focused = body;
+    remake();
+    assert.equal(browser.focused, pager.dots[1]);
+
+    // The shopper had left the dot before.
+    focusDot();
+    slider.listeners.focusout({ target: browser.focused });
+    browser.focused = body;
+    wait(0);
+    remake();
+    assert.equal(browser.focused, body, 'the slider takes a focus that it did not have');
+
+    const elsewhere = part('button');
+    browser.focused = elsewhere;
+    remake();
+    pager.dots[0].focus();
+    assert.equal(browser.focused, elsewhere, 'the new dot takes a focus from outside');
+});
+
+test('a slider that was closed in the middle of a turn is at rest when its panel opens', () => {
+    const told = [];
+    const cms = withCmsBlock();
+    cms.$el = {
+        querySelectorAll: (selector) => {
+            assert.equal(selector, '[data-content-type=slider] > [data-track]');
+            return [{ dispatchEvent: ({ type }) => told.push(type) }];
+        }
+    };
+    cms.open = false;
+    cms.letSlidersRest();
+    assert.deepEqual(told, []);
+    cms.open = true;
+    cms.letSlidersRest();
+    // This browser has no "scrollend", so the class waits for the end of "scroll".
+    assert.deepEqual(told, ['scroll']);
+});
+
+test("in a theme without Hyvä's class the slides stay as they are, and the buttons are equal all the same", () => {
+    browser.hasSliders = false;
+    const slides = [part('slide'), part('slide')];
+    const slider = Object.assign(part('slider', {}, slides), { dataset: { showArrows: 'true', showDots: 'true' } });
+    const links = [80, 190].map((offsetWidth) => ({ offsetWidth, style: {} }));
+    const sent = [];
+    const found = {
+        '[data-content-type=slider]': [slider],
+        '[data-content-type=buttons][data-same-width=true]': [{ querySelectorAll: () => links }]
+    };
+    withCmsBlock().setUpPageBuilder({
+        querySelectorAll: (selector) => found[selector] ?? [],
+        dispatchEvent: ({ type }) => sent.push(type)
+    });
+    assert.deepEqual(slider.children, slides);
+    assert.equal(slider.id, '');
+    assert.deepEqual(
+        links.map(({ style }) => style.minWidth),
+        ['190px', '190px']
+    );
+    assert.deepEqual(sent, ['megamenu-content-changed']);
+});
+
+const [PICTURES, VIDEOS] = ['https://shop.example/jarallax.min.js', 'https://shop.example/jarallax-video.min.js'];
+
+// An element with a video background: of a row, a banner or a slide.
+function place(kind, dataset = {}) {
+    return {
+        dataset: { videoFallbackSrc: '/tent.png', videoLazyLoad: 'true', parallaxSpeed: '0.3', ...dataset },
+        classList: { add: () => {} },
+        isInert: false,
+        slide: kind === 'slide' ? part('slide') : null,
+        closest(selector) {
+            if (selector === '[inert]') {
+                return this.isInert ? this : null;
+            }
+            if (selector === '[data-content-type=slide]') {
+                return this.slide;
+            }
+            assert.equal(selector, '[data-content-type=banner], [data-content-type=slide]');
+            return kind === 'row' ? null : this;
+        }
+    };
+}
+
+// The theme's function for backgrounds: it gives an element a video that the test can ask and tell. A video that is not
+// played only while it is in the window goes on when it is told to.
+function jarallax(element, options) {
+    if (options === 'destroy') {
+        element.isDestroyed = true;
+        return;
+    }
+    const heard = { play: [], pause: [] };
+    assert.equal(options.disableVideo(), true, 'a video is loaded before the menu can stop it');
+    element.given = options;
+    element.told = [];
+    element.says = (what) => heard[what].forEach((run) => run());
+    element.jarallax = {
+        options: { videoLoop: true, videoPlayOnlyVisible: element.dataset.videoPlayOnlyVisible !== 'false' },
+        image: { $container: {} },
+        onScroll: () => element.told.push('look'),
+        video: {
+            getVideo: (insert) => insert(element.film),
+            on: (what, run) => heard[what].push(run),
+            play: () => element.told.push('play'),
+            pause: () => element.told.push('pause')
+        }
+    };
+}
+
+/** The videos of a block in a panel that has just opened, and the panel's own component. */
+function videosOf(...places) {
+    const cms = withCmsBlock();
+    cms.videoScripts = [PICTURES, VIDEOS];
+    const block = {
+        offsetWidth: 600,
+        querySelectorAll: (selector) => {
+            assert.equal(selector, '[data-background-type=video]');
+            return places;
+        }
+    };
+    cms.setUpVideos(block);
+    const resized = () => browser.observed.forEach(([, run]) => run());
+    resized();
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        resized();
+    };
+    return { cms, open: () => change(600), close: () => change(0) };
+}
+
+/** The same once the panel has been open for a while and the scripts are there. */
+async function playing(...places) {
+    browser.window.jarallax = jarallax;
+    browser.window.VideoWorker = {};
+    const panel = videosOf(...places);
+    wait(400);
+    await settled();
+    return panel;
+}
+
+test('the scripts for videos load one after the other, once a panel has been open for a while', async () => {
+    const banner = place('banner');
+    const { open, close } = videosOf(banner);
+    wait(399);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a pointer that passes loads a script');
+    close();
+    wait(1000);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a script is loaded for a panel that has closed');
+
+    open();
+    wait(400);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES]
+    );
+    await browser.scripts[0].arrives('jarallax', jarallax);
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES, VIDEOS]
+    );
+    assert.equal(banner.given, undefined, 'a video starts without its script');
+    await browser.scripts[1].arrives('VideoWorker', {});
+    assert.equal(banner.given.imgSrc, '/tent.png');
+    assert.equal(banner.given.speed, 0.3);
+    assert.equal(banner.given.videoLazyLoading, 'true');
+});
+
+test('a script that is on its way is not loaded twice, and one that failed is asked for again', async () => {
+    const [first, second] = [place('banner'), place('banner')];
+    const panel = videosOf(first);
+    videosOf(second);
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+    await browser.scripts[0].fails();
+    assert.deepEqual(browser.scripts, []);
+
+    panel.close();
+    panel.open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1, 'the script is not asked for again');
+});
+
+test('a script of the theme that is on its way is waited for, but not for ever', async () => {
+    const [ofTheTheme, failed] = [new Script(), new Script()];
+    ofTheTheme.src = PICTURES;
+    failed.src = VIDEOS;
+    browser.scripts = [ofTheTheme, failed];
+    const banner = place('banner');
+    videosOf(banner);
+    wait(400);
+    await settled();
+    await ofTheTheme.arrives('jarallax', jarallax);
+    assert.deepEqual(browser.scripts, [ofTheTheme, failed], 'a script that is on its way is loaded twice');
+    // The other one failed before the panel was opened, and says nothing more.
+    wait(3000);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [PICTURES, VIDEOS, VIDEOS]
+    );
+    await browser.scripts[2].arrives('VideoWorker', {});
+    assert.ok(banner.given);
+});
+
+test('a script that arrives without its function is asked for again', async () => {
+    const { open, close } = videosOf(place('banner'));
+    wait(400);
+    await settled();
+    const [empty] = browser.scripts;
+    await empty.arrives('jarallax', undefined);
+    assert.deepEqual(browser.scripts, []);
+    close();
+    open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+});
+
+test('a panel that closes while the scripts load starts its videos at the next opening', async () => {
+    const banner = place('banner');
+    const { open, close } = videosOf(banner);
+    wait(400);
+    await settled();
+    close();
+    await browser.scripts[0].arrives('jarallax', jarallax);
+    await browser.scripts[1].arrives('VideoWorker', {});
+    assert.equal(banner.given, undefined, 'a video starts in a closed panel');
+    open();
+    wait(400);
+    await settled();
+    assert.ok(banner.given);
+});
+
+test('videos play in banners, in slides and in rows with their parallax on, as on a page', async () => {
+    const places = [
+        place('banner', { enableParallax: '0' }),
+        place('slide'),
+        place('row', { enableParallax: '1' }),
+        place('row', { enableParallax: '0' })
+    ];
+    await playing(...places);
+    assert.deepEqual(
+        places.map(({ given }) => given !== undefined),
+        [true, true, true, false]
+    );
+
+    videosOf(place('row', { enableParallax: '0' }));
+    wait(400);
+    assert.equal(browser.observed.length, 1, 'a block without a video is watched');
+});
+
+test('a video plays only in an open panel, and goes on at the next opening', async () => {
+    const [near, always] = [place('banner'), place('banner', { videoPlayOnlyVisible: 'false' })];
+    const { open, close } = await playing(near, always);
+    assert.deepEqual(near.told, ['look']);
+    assert.deepEqual(always.told, ['look', 'play']);
+    near.told.length = 0;
+    near.jarallax.video.play();
+    assert.deepEqual(near.told, ['play']);
+    assert.equal(near.given.disableVideo(), false);
+
+    close();
+    assert.deepEqual(near.told, ['play', 'pause']);
+    assert.equal(near.given.disableVideo(), true, 'a closed panel loads a video');
+    near.jarallax.video.play();
+    assert.deepEqual(near.told, ['play', 'pause'], 'a video plays in a closed panel');
+    near.says('play');
+    assert.deepEqual(near.told, ['play', 'pause', 'pause'], 'a player that begins by itself plays on');
+
+    near.told.length = 0;
+    always.told.length = 0;
+    open();
+    assert.deepEqual(near.told, ['look']);
+    assert.deepEqual(always.told, ['look', 'play']);
+});
+
+test('a player that stops only after the panel is open again goes on', async () => {
+    const banner = place('banner');
+    const { open, close } = await playing(banner);
+    close();
+    open();
+    banner.told.length = 0;
+    banner.says('pause');
+    assert.deepEqual(banner.told, ['look']);
+    banner.says('pause');
+    assert.deepEqual(banner.told, ['look'], 'a video that stops by itself begins again');
+});
+
+test('the video of a slide begins when its slide is first seen, and stops when it leaves', async () => {
+    const slide = place('slide');
+    slide.isInert = true;
+    const { cms, open, close } = await playing(slide);
+    const [[watched, options, changed]] = browser.changes;
+    assert.equal(watched, slide.slide);
+    assert.deepEqual([...options.attributeFilter], ['inert']);
+    changed();
+    close();
+    open();
+    assert.equal(slide.given, undefined, 'a player is asked for a slide that nobody has turned to');
+
+    // A jump to another slide scrolls past this one.
+    slide.isInert = false;
+    changed();
+    wait(249);
+    assert.equal(slide.given, undefined, 'a slide that only passes asks for its video');
+    slide.isInert = true;
+    changed();
+    wait(1000);
+    assert.equal(slide.given, undefined, 'a slide that has passed asks for its video');
+
+    slide.isInert = false;
+    changed();
+    close();
+    wait(1000);
+    assert.equal(slide.given, undefined, 'a video starts in a closed panel');
+    open();
+    changed();
+    wait(250);
+    assert.equal(slide.given.disableVideo(), false);
+    assert.deepEqual(slide.told, ['look']);
+    const { given } = slide;
+    slide.isInert = true;
+    changed();
+    assert.deepEqual(slide.told, ['look', 'pause']);
+    slide.isInert = false;
+    changed();
+    assert.deepEqual(slide.told, ['look', 'pause', 'look']);
+    assert.equal(slide.given, given, 'the video is made twice');
+    cms.destroy();
+    assert.deepEqual(browser.changes, []);
+});
+
+test('the video of a slide does not begin when its content has gone meanwhile', async () => {
+    const slide = place('slide');
+    slide.isInert = true;
+    const { cms } = await playing(slide);
+    slide.isInert = false;
+    browser.changes[0][2]();
+    cms.destroy();
+    wait(1000);
+    assert.equal(slide.given, undefined);
+});
+
+test('a video is nothing for the keyboard, and one that is broken off says nothing in the console', async () => {
+    const [file, player] = [place('banner'), place('banner')];
+    await playing(file, player);
+    const inserted = [];
+    file.film = Object.assign(part('video'), {
+        play() {
+            assert.equal(this, file.film);
+            return Promise.reject(new Error('interrupted'));
+        }
+    });
+    player.film = part('iframe');
+    for (const { film, jarallax: background } of [file, player]) {
+        background.video.getVideo((given) => inserted.push(given));
+        assert.deepEqual(film.written, { tabindex: '-1', 'aria-hidden': 'true' });
+    }
+    assert.deepEqual(inserted, [file.film, player.film]);
+    await file.film.play();
+    assert.equal(player.film.play, undefined);
+});
+
+test('the videos go when Alpine takes the content of the panel away', async () => {
+    const banner = place('banner');
+    const { cms } = await playing(banner);
+    cms.destroy();
+    assert.equal(banner.isDestroyed, true);
+    assert.deepEqual(banner.told, ['look', 'pause']);
+    assert.deepEqual(browser.observed, []);
+
+    const waiting = place('banner');
+    videosOf(waiting).cms.destroy();
+    wait(1000);
+    await settled();
+    assert.equal(waiting.given, undefined);
+    withCmsBlock().destroy();
+});
+
+/** A video file as the browser has it, with these attributes. It plays when it is told to, unless it is refused. */
+function film(attributes) {
+    const values = new Map(Object.entries(attributes));
+    return {
+        ...part('video'),
+        told: [],
+        paused: true,
+        ended: false,
+        readyState: 4,
+        muted: true,
+        played: { length: 0 },
+        get autoplay() {
+            return values.has('autoplay');
+        },
+        get attributes() {
+            return [...values].map(([name, value]) => ({ name, value }));
+        },
+        getAttribute: (name) => values.get(name) ?? null,
+        hasAttribute: (name) => values.has(name),
+        setAttribute: (name, value) => values.set(name, value),
+        removeAttribute: (name) => values.delete(name),
+        written: () => Object.fromEntries(values),
+        load() {
+            this.told.push('load');
+        },
+        play() {
+            this.told.push('play');
+            this.paused = false;
+            return this.isRefused ? Promise.reject(new Error('refused')) : Promise.resolve();
+        },
+        pause() {
+            this.told.push('pause');
+            this.paused = true;
+        }
+    };
+}
+
+const FILM_PARTS = 'video, audio, video source, audio source, track';
+
+test('a video file is held back in the HTML of a block, with its picture and its own start', () => {
+    const video = film({
+        src: '/a.webm',
+        poster: '/a.png',
+        autoplay: '',
+        controls: '',
+        'data-megamenu-src': '/b.webm'
+    });
+    const source = film({ src: '/c.webm', type: 'video/webm' });
+    const typed = film({ 'data-megamenu-src': '/d.webm' });
+    browser.parsed = element({}, { [FILM_PARTS]: [video, source, typed] });
+    root().sanitizeCmsHtml('<video></video>', 9);
+    assert.deepEqual(video.written(), {
+        controls: '',
+        'data-megamenu-src': '/a.webm',
+        'data-megamenu-poster': '/a.png',
+        'data-megamenu-autoplay': ''
+    });
+    assert.deepEqual(source.written(), { type: 'video/webm', 'data-megamenu-src': '/c.webm' });
+    assert.deepEqual(typed.written(), {}, 'a name of ours that an editor typed is taken for our own');
+});
+
+/** The video files of a block in a panel that has just opened, and the panel's own component. */
+function filmsOf(films, parts = films) {
+    const cms = withCmsBlock();
+    const sent = [];
+    const block = {
+        offsetWidth: 600,
+        querySelectorAll: (selector) => ({ 'video, audio': films, [FILM_PARTS]: parts })[selector],
+        dispatchEvent: ({ type, bubbles }) => sent.push([type, bubbles])
+    };
+    cms.setUpFilms(block);
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        browser.observed.forEach(([, run]) => run());
+    };
+    change(600);
+    return { cms, block, sent, open: () => change(600), close: () => change(0) };
+}
+
+test('a video file loads in the open panel, and stops when the panel closes', () => {
+    const started = film({ 'data-megamenu-src': '/a.webm', 'data-megamenu-poster': '/a.png' });
+    const own = film({ 'data-megamenu-autoplay': '' });
+    const source = film({ 'data-megamenu-src': '/b.webm' });
+    const { cms, sent, open, close } = filmsOf([started, own], [started, own, source]);
+    assert.deepEqual(started.written(), { src: '/a.webm', poster: '/a.png' });
+    assert.deepEqual(own.written(), { autoplay: '' });
+    assert.deepEqual(source.written(), { src: '/b.webm' });
+    assert.deepEqual([started.told, own.told], [[], ['load']], 'the address of a <source> alone loads nothing');
+    started.listeners.loadedmetadata();
+    assert.deepEqual(sent, [['megamenu-content-changed', true]], 'the panel is not placed again');
+
+    started.paused = false;
+    own.paused = false;
+    close();
+    assert.deepEqual([started.told, own.told], [['pause'], ['load', 'pause']]);
+    open();
+    assert.deepEqual(started.told, ['pause'], 'a video that the shopper started goes on by itself');
+    assert.deepEqual(own.told, ['load', 'pause', 'play'], 'a video that plays by itself does not go on');
+
+    cms.destroy();
+    assert.equal(started.told.at(-1), 'pause');
+    assert.equal(own.told.at(-1), 'pause', 'a video plays on when its content has gone');
+    assert.deepEqual(browser.observed, []);
+});
+
+test('of the videos that play by themselves only one that still would goes on', async () => {
+    const autoplay = { 'data-megamenu-autoplay': '' };
+    const cases = {
+        'stopped by the shopper': [{ played: { length: 1 } }, false],
+        'at its end': [{ ended: true, paused: false }, false],
+        'refused, with sound': [{ muted: false }, false],
+        'not loaded yet': [{ readyState: 0 }, true],
+        'not in view yet': [{}, true],
+        'refused again': [{ paused: false, isRefused: true }, true]
+    };
+    for (const [name, [state, goesOn]] of Object.entries(cases)) {
+        const video = Object.assign(film(autoplay), state);
+        const { cms, open, close } = filmsOf([video]);
+        close();
+        open();
+        assert.equal(video.told.includes('play'), goesOn, name);
+        cms.destroy();
+    }
+    await settled();
+});
+
+test('a video file does not play in a closed panel', () => {
+    const video = film({ 'data-megamenu-src': '/a.webm' });
+    const { block, open, close } = filmsOf([video]);
+    video.paused = false;
+    video.listeners.play();
+    assert.deepEqual(video.told, [], 'control: a video plays in the open panel');
+    close();
+    video.told.length = 0;
+    video.listeners.play();
+    assert.deepEqual(video.told, ['pause']);
+
+    // Closed again before the browser has said that the panel has a size.
+    const early = film({ 'data-megamenu-autoplay': '' });
+    early.paused = false;
+    open();
+    block.offsetWidth = 0;
+    const other = filmsOf([]);
+    other.cms.setUpFilms({ ...block, querySelectorAll: () => [early] });
+    browser.observed.at(-1)[1]();
+    assert.equal(early.told.at(-1), 'pause');
+});
+
+test('a block without video files and maps is not watched for them', () => {
+    const cms = withCmsBlock();
+    const block = { offsetWidth: 600, querySelectorAll: () => [] };
+    cms.mapLibrary = LIBRARY;
+    cms.setUpFilms(block);
+    cms.setUpMaps(block);
+    assert.deepEqual(browser.observed, []);
+    wait(1000);
+    assert.deepEqual(browser.scripts, []);
+});
+
+const LIBRARY = 'https://maps.googleapis.com/maps/api/js?v=3.56&key=abc';
+
+/** Of Google's library what the menu uses. Everything it is asked for is written down. */
+function googleMaps() {
+    const made = { maps: [], markers: [], areas: [], texts: [] };
+    const classes = {
+        maps: {
+            Map: class {
+                constructor(place, options) {
+                    Object.assign(this, { place, options });
+                    made.maps.push(this);
+                }
+                fitBounds(area) {
+                    this.area = area.places;
+                }
+            },
+            InfoWindow: class {
+                setContent(content) {
+                    this.content = content;
+                }
+                open(map, marker) {
+                    made.texts.push([this.content, map, marker]);
+                }
+            }
+        },
+        marker: {
+            Marker: class {
+                constructor(options) {
+                    this.options = options;
+                    made.markers.push(this);
+                }
+                addListener(name, run) {
+                    assert.equal(name, 'click');
+                    this.click = run;
+                }
+            }
+        },
+        core: {
+            LatLngBounds: class {
+                places = [];
+                extend(place) {
+                    this.places.push(place);
+                }
+            }
+        }
+    };
+    return { made, google: { maps: { importLibrary: (name) => Promise.resolve(classes[name]) } } };
+}
+
+const SHOP = {
+    location_name: 'Our shop',
+    position: { latitude: '48.2', longitude: 16.37 },
+    comment: '<b>Ring twice</b>',
+    phone: '555 0100',
+    address: '12 River Road',
+    city: 'Austin',
+    state: 'Texas',
+    zipcode: '78701',
+    country: 'United States'
+};
+const STORE = { location_name: '', position: { latitude: 47, longitude: 15 } };
+
+/** An element for a map with these places. */
+const mapPlace = (locations, showControls = 'true') => ({
+    dataset: { locations: typeof locations === 'string' ? locations : JSON.stringify(locations), showControls },
+    style: {}
+});
+
+/** The maps of a block in a panel that has just opened, and the panel's own component. */
+function mapsOf(places, settings = {}) {
+    const cms = Object.assign(withCmsBlock(), { mapLibrary: LIBRARY, mapStyle: '', phoneLabel: 'Phone:' }, settings);
+    const block = { offsetWidth: 600, querySelectorAll: () => places };
+    cms.setUpMaps(block);
+    const change = (offsetWidth) => {
+        block.offsetWidth = offsetWidth;
+        browser.observed.forEach(([, run]) => run());
+    };
+    change(600);
+    return { cms, open: () => change(600), close: () => change(0) };
+}
+
+/** Let the menu look again whether Google's library is there. */
+async function look() {
+    await settled();
+    wait(100);
+    await settled();
+}
+
+test('Google is asked for its library once, when a panel with a map has been open for a while', async () => {
+    const { made, google } = googleMaps();
+    const place = mapPlace([SHOP]);
+    const { open, close } = mapsOf([place]);
+    wait(399);
+    await settled();
+    close();
+    wait(1000);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a pointer that passes asks Google');
+
+    open();
+    wait(400);
+    await settled();
+    mapsOf([mapPlace([STORE])]);
+    wait(400);
+    await settled();
+    assert.deepEqual(
+        browser.scripts.map(({ src }) => src),
+        [LIBRARY + '&loading=async']
+    );
+    assert.equal(made.maps.length, 0);
+    await browser.scripts[0].arrives('google', google);
+    await look();
+    assert.equal(made.maps.length, 2, 'not both panels have their map');
+    close();
+    open();
+    wait(1000);
+    await look();
+    assert.equal(made.maps.length, 2, 'a map is made twice');
+});
+
+test('a map shows its places as the merchant has set them', async () => {
+    const { made, google } = googleMaps();
+    browser.window.google = google;
+    const style = [{ featureType: 'water' }];
+    const [one, two] = [mapPlace([SHOP]), mapPlace([SHOP, STORE], 'false')];
+    mapsOf([one, two], { mapStyle: JSON.stringify(style) });
+    wait(400);
+    await settled();
+    assert.deepEqual(browser.scripts, [], 'a library that is there is asked for again');
+
+    const [shop, store] = [
+        { lat: 48.2, lng: 16.37 },
+        { lat: 47, lng: 15 }
+    ];
+    const seen = ({ place, options, area }) => JSON.parse(JSON.stringify([two === place, options, area ?? null]));
+    const common = { zoom: 8, center: shop, scrollwheel: false, styles: style };
+    assert.deepEqual(made.maps.map(seen), [
+        [false, { ...common, disableDefaultUI: false, mapTypeControl: true }, null],
+        [true, { ...common, disableDefaultUI: true, mapTypeControl: false }, [shop, store]]
+    ]);
+    assert.deepEqual(
+        made.markers.map(({ options }) => options.title),
+        ['Our shop', 'Our shop', '']
+    );
+
+    made.markers[0].click();
+    const [[text, map, marker]] = made.texts;
+    assert.equal(map, made.maps[0]);
+    assert.equal(marker, made.markers[0]);
+    const [name, comment, phone, address, ...others] = text.children;
+    assert.deepEqual(others, []);
+    assert.deepEqual(
+        [name, comment, phone].map((line) => [line.textContent, line.className]),
+        [
+            ['Our shop', 'text-lg font-semibold'],
+            ['<b>Ring twice</b>', 'mt-2'],
+            ['Phone: 555 0100', 'mt-2']
+        ]
+    );
+    assert.equal(address.className, 'mt-2');
+    assert.deepEqual(
+        address.children.map(({ textContent }) => textContent),
+        ['12 River Road', 'Austin', 'Texas', '78701', 'United States']
+    );
+    made.markers[2].click();
+    assert.deepEqual(made.texts[1][0].children, [], 'a place without a text has one');
+});
+
+test('a map that cannot show takes no room, and Google is not asked', async () => {
+    const nowhere = [{ position: { latitude: '', longitude: '' } }, { location_name: 'A' }, null];
+    const places = ['[]', '{', '7', '', nowhere].map((locations) => mapPlace(locations));
+    mapsOf(places);
+    const withoutKey = mapPlace([SHOP]);
+    mapsOf([withoutKey], { mapLibrary: '' });
+    wait(1000);
+    await settled();
+    for (const { style, dataset } of [...places, withoutKey]) {
+        assert.equal(style.display, 'none', dataset.locations);
+    }
+    assert.deepEqual(browser.scripts, []);
+    assert.deepEqual(browser.observed, []);
+});
+
+test('the library that the page itself has asked for is not loaded a second time', async () => {
+    const { made, google } = googleMaps();
+    const own = Object.assign(new EventTarget(), { src: LIBRARY + '&loading=async&callback=initGoogleMapsLibrary' });
+    browser.scripts = [own];
+    mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await look();
+    assert.deepEqual(browser.scripts, [own]);
+    // Another library of Google can have made this name.
+    browser.window.google = {};
+    await look();
+    assert.equal(made.maps.length, 0);
+    browser.window.google = google;
+    await look();
+    assert.equal(made.maps.length, 1);
+});
+
+test('a library that does not come is asked for again at the next opening', async () => {
+    const { made, google } = googleMaps();
+    const { open, close } = mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await settled();
+    await browser.scripts[0].fails();
+    assert.deepEqual(browser.scripts, []);
+    for (let time = 0; time < 110; time++) {
+        await look();
+    }
+    assert.equal(timers.size, 0, 'the menu waits for ever');
+    close();
+    open();
+    wait(400);
+    await settled();
+    assert.equal(browser.scripts.length, 1);
+
+    // It comes when the panel is closed: a map that is made there has no size.
+    close();
+    await browser.scripts[0].arrives('google', google);
+    await look();
+    assert.equal(made.maps.length, 0);
+    open();
+    wait(400);
+    await settled();
+    assert.equal(made.maps.length, 1);
+});
+
+test('a map without a part of the library stays empty, without an error', async () => {
+    browser.window.google = { maps: { importLibrary: () => Promise.reject(new Error('no part')) } };
+    mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await settled();
+});
+
+/** The menu of a store with a key for Google Maps. */
+function menuWithKey(page = components) {
+    const r = page.megaMenuDesktop();
+    r.$root = { dataset: { mapLibrary: LIBRARY }, querySelectorAll: () => [] };
+    r.init();
+    return r;
+}
+
+test('no map has room once Google has refused the key, whoever asked for the library', () => {
+    const told = [];
+    browser.window.gm_authFailure = () => told.push('before');
+    const r = menuWithKey();
+    browser.window.gm_authFailure();
+    assert.deepEqual(told, ['before'], 'who listened before the menu is not told');
+    assert.equal(r.mapLibrary, '');
+
+    // The page sets its own function when its library has come, and may call the one that was there.
+    const other = menuWithKey();
+    const earlier = browser.window.gm_authFailure;
+    browser.window.gm_authFailure = () => {
+        told.push('page');
+        earlier();
+    };
+    const place = mapPlace([SHOP]);
+    browser.maps = [place];
+    assert.equal(other.mapLibrary, LIBRARY, 'control: the key is not refused yet');
+    browser.window.gm_authFailure();
+    assert.deepEqual(
+        told.filter((who) => who === 'page'),
+        ['page']
+    );
+    assert.equal(other.mapLibrary, '');
+    assert.equal(place.style.display, 'none');
+});
+
+test('the menu hears of a refused key where a script of the page has declared the function', () => {
+    const usual = browser.window;
+    // A page of its own: what is declared cannot be taken away again.
+    const page = loadComponents();
+    try {
+        const told = [];
+        // As the browser has it after "function gm_authFailure() {}" in a script of the page.
+        Object.defineProperty(browser.window, 'gm_authFailure', {
+            configurable: false,
+            enumerable: true,
+            writable: true,
+            value: () => told.push('page')
+        });
+        assert.throws(
+            () => Object.defineProperty(browser.window, 'gm_authFailure', { get: () => null }),
+            { name: 'TypeError' },
+            'control: the property can be defined again'
+        );
+        const place = mapPlace([SHOP]);
+        browser.maps = [place];
+        const r = menuWithKey(page);
+        assert.equal(r.mapLibrary, LIBRARY, 'control: the key is not refused yet');
+        browser.window.gm_authFailure();
+        assert.deepEqual(told, ['page'], 'the function of the page is not called');
+        assert.equal(r.mapLibrary, '');
+        assert.equal(place.style.display, 'none');
+    } finally {
+        browser.window = usual;
+    }
+});
+
+test('a panel that waits for the library makes no map after the key was refused', async () => {
+    const { made, google } = googleMaps();
+    const { cms } = mapsOf([mapPlace([SHOP])]);
+    wait(400);
+    await settled();
+    cms.mapLibrary = '';
+    browser.window.google = google;
+    await look();
+    assert.equal(made.maps.length, 0);
+});
+
+test('in a store without a key the menu does not listen for Google', () => {
+    const r = components.megaMenuDesktop();
+    r.$root = { dataset: {}, querySelectorAll: () => [] };
+    r.init();
+    assert.equal('gm_authFailure' in browser.window, false);
+    menuWithKey();
+    assert.equal('gm_authFailure' in browser.window, true, 'control');
+});
+
+test('the menu says where the library for maps is', () => {
+    const r = components.megaMenuDesktop();
+    r.$root = {
+        dataset: { mapLibrary: LIBRARY, mapStyle: '[]', phoneLabel: 'Phone:' },
+        querySelectorAll: () => []
+    };
+    r.init();
+    assert.deepEqual([r.mapLibrary, r.mapStyle, r.phoneLabel], [LIBRARY, '[]', 'Phone:']);
+    r.$root.dataset = {};
+    r.init();
+    assert.deepEqual([r.mapLibrary, r.mapStyle, r.phoneLabel], ['', '', '']);
+});
+
+test("the menu says where the theme's scripts for videos are, and loads none by itself", () => {
+    const r = components.megaMenuDesktop();
+    r.$root = {
+        dataset: { backgroundScript: PICTURES, videoScript: VIDEOS },
+        querySelectorAll: () => []
+    };
+    r.init();
+    assert.deepEqual([...r.videoScripts], [PICTURES, VIDEOS]);
+    assert.deepEqual(browser.scripts, []);
+    for (const name of ['jarallax.min.js', 'jarallax-video.min.js']) {
+        assert.ok(html.includes(`getViewFileUrl('Magento_PageBuilder::js/${name}')`), name);
+    }
+    assert.match(html, /data-background-script="/);
+    assert.match(html, /data-video-script="/);
+});
+
+test('the element that gets the CMS block sets it up, and the panel lets its sliders rest', () => {
+    const [tag] = html.match(/<div(?:(?!<div)[\s\S])*?x-html="cmsBlockHtml"[\s\S]*?>\s*<\/div>/) ?? [];
+    assert.ok(tag, 'control: the element was not found');
+    assert.match(tag, /\sx-effect="setUpCmsBlock"/);
+    assert.match(html, /x-data="megaMenuDesktopPanel"\s+x-effect="letSlidersRest"/);
+});
+
+test('the server prints the parts of a slider once, with the arrows of the theme', () => {
+    const [, parts, ...others] = html.split('<template data-megamenu-slider-parts>');
+    assert.ok(parts, 'the parts are not in the menu');
+    assert.equal(others.length, 0);
+    const inside = parts.split('</template>')[0];
+    assert.match(inside, /^\s*<a\b/);
+    assert.ok(inside.includes("getBlockHtml('pagebuilder.carousel.nav')"));
 });
 
 test('featured kinds and the grid', () => {

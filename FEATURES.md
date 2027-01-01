@@ -147,8 +147,9 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
 
 **CMS block behaviour:**
 - The block is chosen from a searchable list of CMS blocks; an inactive or missing block shows nothing.
-- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve) and drops the `<style>` elements stored in it
-  and in a CMS block placed inside this one. PageBuilder's HTML Code elements work too.
+- The server renders it through Magento's CMS filter (widgets, variables and other directives resolve). Of the styles stored in it,
+  and in a CMS block placed inside this one, it keeps Page Builder's own rules and drops every other. PageBuilder's HTML
+  Code elements work too.
 - The products of a widget, such as *Catalog Products List*, Page Builder's *Products* or Hyvä's product slider, show with the
   theme's own product card, `Magento_Catalog/templates/product/list/item.phtml`, and link to their pages. Before the
   panel is sent, the server takes out of each card what needs a script or a drawing: buttons such as **Add to Cart**,
@@ -160,12 +161,44 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   none.
 - The products stand in rows, as many in each as the panel has room for. That holds for Page Builder's carousel and for
   Hyvä's product slider too: all their products show at once, without arrows, dots or autoplay.
+- Page Builder's *Slider* turns with the arrows and dots that are switched on in it, with Hyvä's own slider script. It does
+  not turn by itself, on a page or in a panel: Hyvä 1.4 and later have no autoplay and no endless loop for it. The arrows
+  and the look of the slider come from the theme; a theme with older copies of them can show it in another way (see
+  *CMS block content not rendering* in the README).
+- When the arrow that has the keyboard focus goes out at the first or last slide, or a slide leaves with the focus on its
+  link, the focus moves to the slides, so that Escape still brings it back to the menu.
+- Buttons with *All buttons are same size* are equally wide. They and the slider are set up when the shopper first opens
+  the panel.
+- Page Builder's colours, borders, spacing, alignment and minimum heights show as on a CMS page, and an element that is
+  hidden there is hidden in the panel.
+- Page Builder's background pictures of rows, columns, banners and slides show as on a CMS page. They load when the
+  shopper opens the panel, not before. The panel has the picture for the desktop at every width at which the menu bar
+  shows. The picture of a row with *Enable Parallax* stands still.
+- A button or an overlay of a banner or slide that is set to *On Hover* shows while the pointer is on the banner or slide,
+  or the keyboard focus in it. On a device without a pointer, such as a tablet, both show all the time.
+- The video background of a banner, a slide or a row plays while the panel is open, and shows its fallback picture until
+  the video plays, but for the first 0.4 seconds. This needs the theme's own scripts for backgrounds. For a
+  row *Enable Parallax* has to be on, as on a CMS page on Hyvä. Nothing of it is loaded before the panel has been open for
+  0.4 seconds, so a pointer that passes over the bar loads nothing; the phone menu, which shows no CMS block, never does.
+  The picture and the video of a slide are asked for when the slide has been in view for a quarter of a second, and the
+  video stops when the slide leaves.
+- The browser asks YouTube or Vimeo for something only for such a video, and not before that moment: for the player's
+  script and the player, and for a preview picture if the video has no fallback picture of its own. A slide that nobody
+  turns to, or that only passes, asks for nothing. The README names the addresses.
+- A video file, in Page Builder's *Video* element or typed as HTML, loads when the panel opens, not before, and stops
+  when the panel closes. One that plays by itself goes on at the next opening. A *Video* element with an address of
+  YouTube or Vimeo shows nothing in a panel, because frames are removed.
+- A Page Builder *Map* shows its places, with the controls and the style that the merchant has set, and a click on a place
+  shows its details. Google is asked for it when the panel has been open for 0.4 seconds, not before. Without a location,
+  or without the store's key for Google Maps, it takes no room.
 - In the browser, before Alpine inserts it, `sanitizeCmsHtml()` parses it into an inert document and removes:
-  - the elements `script`, `style`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
+  - the elements `script`, `iframe`, `frame`, `frameset`, `object`, `embed`, `template`, `svg`, `math`,
     `link`, `meta`, `base`, `noscript`, `noembed` and `noframes`;
+  - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
   - every attribute whose name starts with `on`, and `srcdoc`;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
+  - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;
   - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
