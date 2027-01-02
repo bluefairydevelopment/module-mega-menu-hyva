@@ -260,9 +260,9 @@ function dotFor(number) {
 // Hyvä's class for sliders, as far as the menu knows it: with dots it has a pager, else none.
 class Slider {
     constructor(...given) {
-        browser.sliders.push(given);
+        browser.sliders.push([given[0], given[1]]);
         this.pager = null;
-        if (given[1].autoPager) {
+        if (given[1]?.autoPager) {
             const dots = [1, 2].map((number) => dotFor(number));
             this.pager = { dots, querySelectorAll: () => this.pager.dots };
             given[0].append(...dots);
@@ -1331,7 +1331,7 @@ test('a product slider stands in rows, with ids of its panel', () => {
     assert.deepEqual(end.written(), { id: 'lamps-slider-end-panel-42' });
 });
 
-test('only a slider with products stands in rows; one with banners stays as it is', () => {
+test('only a slider with products stands in rows; one with banners keeps its arrows and its track', () => {
     const next = element({ 'data-next': '' });
     const track = element({ 'data-track': '', tabindex: '0' });
     const inside = {
@@ -1339,7 +1339,7 @@ test('only a slider with products stands in rows; one with banners stays as it i
         '*': [next, track],
         '[data-track], [data-track] > [role="tabpanel"]': [track]
     };
-    const attributes = { id: 'lamps', 'data-slider-type': 'generic', 'x-data': '' };
+    const attributes = { id: 'lamps', 'data-slider-type': 'generic', 'x-snap-slider.auto-pager': '' };
     const cleaned = (slider) => {
         const body = element({}, { '*': [slider, next, track], '[data-slider-type]': [slider] });
         body.innerHTML = 'cleaned';
@@ -1348,7 +1348,12 @@ test('only a slider with products stands in rows; one with banners stays as it i
         return slider.written();
     };
 
-    assert.deepEqual(cleaned(element(attributes, inside)), attributes, 'a slider without a product has changed');
+    assert.deepEqual(cleaned(element(attributes, inside)), {
+        id: 'lamps',
+        'data-slider-type': 'generic',
+        'data-auto-pager': '',
+        'data-megamenu-turns': ''
+    });
     assert.equal(next.isRemoved, false);
     assert.deepEqual(track.written(), { 'data-track': '', tabindex: '0' });
 
@@ -1356,6 +1361,7 @@ test('only a slider with products stands in rows; one with banners stays as it i
     assert.deepEqual(cleaned(products), {
         id: 'lamps-panel-9',
         'data-slider-type': 'generic',
+        'data-auto-pager': '',
         'data-product-rows': ''
     });
     assert.equal(next.isRemoved, true);
@@ -1372,7 +1378,7 @@ test('no attribute that Alpine reads is left in a CMS block', () => {
         ':title': 'name',
         'x-html': 'text',
         'x-effect': 'go()',
-        'x-snap-slider.auto-pager': ''
+        'x-cloak': ''
     };
     const others = { title: ':a @b x-c', class: 'x-init', 'data-x-init': 'go()', 'aria-label': '@click', xml: 'x-data' };
     const box = element({ ...read, ...others });
@@ -1382,6 +1388,35 @@ test('no attribute that Alpine reads is left in a CMS block', () => {
     root().sanitizeCmsHtml('<p></p>', 9);
     assert.deepEqual(box.written(), others);
     assert.deepEqual(slider.written(), { ...others, 'data-slider-type': 'generic' });
+});
+
+test("a slider of Hyvä keeps its options under the names that Hyvä's class reads, and no other is one", () => {
+    const options = {
+        'x-snap-slider': [],
+        'x-snap-slider.auto-pager.group-pager': ['data-auto-pager', 'data-group-pager'],
+        'x-snap-slider.loop.force-pager.other': ['data-loop', 'data-force-pager']
+    };
+    for (const [name, expected] of Object.entries(options)) {
+        const slider = element({ 'x-data': '', [name]: '', 'x-defer': 'intersect' });
+        browser.parsed = element({}, { '*': [slider] });
+        root().sanitizeCmsHtml('<section></section>', 9);
+        assert.deepEqual(Object.keys(slider.written()).sort(), [...expected, 'data-megamenu-turns'].sort(), name);
+    }
+    const others = [element({ 'data-megamenu-turns': '' }), element({ 'x-snap-sliders': '' })];
+    browser.parsed = element({}, { '*': others });
+    root().sanitizeCmsHtml('<section></section>', 9);
+    assert.deepEqual(
+        others.map((other) => other.written()),
+        [{}, {}],
+        'a mark that an editor typed is taken for our own'
+    );
+});
+
+test('what Alpine would keep hidden until somebody opens it is left out of a CMS block', () => {
+    const hidden = element({ 'x-cloak': '', 'x-show': 'open' });
+    browser.parsed = element({}, { '[x-cloak][x-show]': [hidden], '*': [] });
+    root().sanitizeCmsHtml('<p></p>', 9);
+    assert.equal(hidden.isRemoved, true);
 });
 
 test("of the styles of a CMS block only those that the server has named as Page Builder's stay", () => {
@@ -1452,6 +1487,7 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
     const done = [];
     cms.equalizeButtons = (buttons) => done.push(buttons);
     cms.setUpSlider = (slider, id) => done.push([slider, id]);
+    cms.startSlider = (slider, id) => done.push([slider, id]);
     cms.setUpFilms = () => done.push('films');
     cms.setUpPlayers = () => done.push('players');
     cms.setUpMaps = () => done.push('maps');
@@ -1462,7 +1498,8 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         '[data-background-images]': ['a picture'],
         '[data-content-type=banner], [data-content-type=slide]': ['a banner', 'a slide'],
         '[data-content-type=buttons][data-same-width=true]': ['buttons'],
-        '[data-content-type=slider]': ['first', 'second']
+        '[data-content-type=slider]': ['first', 'second'],
+        '[data-megamenu-turns]': ['brands']
     };
     cms.setUpPageBuilder({
         querySelectorAll: (selector) => found[selector],
@@ -1472,6 +1509,7 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         'buttons',
         ['first', 'megamenu-slider-9-1'],
         ['second', 'megamenu-slider-9-2'],
+        ['brands', 'megamenu-snap-9-1'],
         'a banner',
         'a slide',
         'a picture',
@@ -1639,6 +1677,42 @@ test('a slider without arrows or dots gets none, and one with an id keeps it', (
     assert.equal(browser.sliders[1][1].autoPager, false);
 });
 
+/** A slider of Hyvä itself, with its own track and arrows, after the menu has started it. */
+function startedSlider(id, track) {
+    const arrow = part('arrow');
+    const slider = Object.assign(part('section', {}, [arrow, ...(track ? [track] : [])]), { id });
+    slider.querySelector = (selector) => {
+        assert.equal(selector, '[data-track]');
+        return track;
+    };
+    withCmsBlock().startSlider(slider, 'megamenu-snap-9-1');
+    return { slider, arrow };
+}
+
+test("the menu starts a slider of Hyvä with Hyvä's class, and adds nothing to it", () => {
+    const track = part('track');
+    const { slider, arrow } = startedSlider('brands', track);
+    assert.deepEqual(browser.sliders, [[slider, undefined]], 'its options are attributes');
+    assert.equal(slider.id, 'brands');
+    assert.deepEqual(slider.children, [arrow, track]);
+    browser.focused = arrow;
+    slider.listeners.focusin({ target: arrow });
+    arrow.disabled = true;
+    slider.listeners.slideChange();
+    assert.equal(browser.focused, track, 'an arrow that goes out loses the keyboard focus');
+
+    assert.equal(startedSlider('', part('track')).slider.id, 'megamenu-snap-9-1');
+});
+
+test("a slider of Hyvä stays as it is without Hyvä's class, or without a track", () => {
+    startedSlider('brands', null);
+    assert.deepEqual(browser.sliders, []);
+    browser.hasSliders = false;
+    const { slider } = startedSlider('', part('track'));
+    assert.equal(slider.id, '');
+    assert.deepEqual(slider.listeners, {});
+});
+
 test('all arrows of a theme come into the slider, also side by side', () => {
     browser.arrows = 2;
     const { slider } = sliderWith({ showArrows: 'true', showDots: 'false' });
@@ -1768,7 +1842,10 @@ test('a slider that was closed in the middle of a turn is at rest when its panel
     const cms = withCmsBlock();
     cms.$el = {
         querySelectorAll: (selector) => {
-            assert.equal(selector, '[data-content-type=slider] > [data-track]');
+            assert.equal(
+                selector,
+                '[data-content-type=slider] > [data-track], [data-megamenu-turns] [data-track]'
+            );
             return [{ dispatchEvent: ({ type }) => told.push(type) }];
         }
     };
@@ -3281,6 +3358,8 @@ function piece(tag, settings = {}, parentElement = null) {
             written[name] = value;
         },
         hasAttribute: (name) => name in written,
+        // The selector of what Alpine fills or hides has attributes only.
+        isAlpines: settings.isAlpines === true,
         matches: (selector) => {
             if (selector.includes('[data-element]')) {
                 return isPageBuilders;
@@ -3299,7 +3378,8 @@ function blockOf(content, { text = '', others = [], css = '', unseen = [] } = {}
         const found = { style: css ? [sheet] : [], '*': [row, piece('p'), ...others] };
         const isMeant = (el) =>
             el.matches(`:is(${selector})`) ||
-            (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map');
+            (selector.includes('[data-content-type=map]') && el.dataset.contentType === 'map') ||
+            (selector.includes('[x-data]') && el.isAlpines);
         return found[selector] ?? unseen.filter(isMeant);
     };
     body.textContent = text;
@@ -3375,6 +3455,26 @@ test('@M2MAP-1252 a box with a class stays when it held a script or a drawing, a
         const content = `<div><${tag}></${tag}></div>`;
         assert.equal(afterBlock(content, holding({ classes: 'pagebuilder-column spring' })), 'a panel', tag);
         assert.equal(afterBlock(content, holding({})), 'a link', `control: ${tag} in a box without a class`);
+    }
+});
+
+test('@M2MAP-1350 a block with nothing but what Alpine would fill or open makes the item a link', () => {
+    const contents = [
+        '<div class="stores" x-data="stores"></div>',
+        '<p x-text="name"></p>',
+        '<p\nx-init="go()"></p>',
+        '<div class="stores"><p x-cloak x-show="open">Later</p></div>',
+        '<div x-data="{}"><button @click="go()" :title="a"></button></div>',
+        '<DIV X-DATA></DIV>'
+    ];
+    for (const content of contents) {
+        const box = piece('section', { classes: 'stores' });
+        const filled = piece('div', { classes: 'list', isAlpines: true }, box);
+        const rest = { others: [box, filled], unseen: [filled] };
+        assert.equal(afterBlock(content, rest), 'a link', content);
+        assert.equal(afterBlock(content, { ...rest, text: 'Our stores' }), 'a panel', `with a text: ${content}`);
+        const other = piece('div', { classes: 'promo-tile' });
+        assert.equal(afterBlock(content, { others: [box, filled, other], unseen: [filled] }), 'a panel', content);
     }
 });
 
