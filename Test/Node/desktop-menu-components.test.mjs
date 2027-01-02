@@ -1380,7 +1380,13 @@ test('no attribute that Alpine reads is left in a CMS block', () => {
         'x-effect': 'go()',
         'x-cloak': ''
     };
-    const others = { title: ':a @b x-c', class: 'x-init', 'data-x-init': 'go()', 'aria-label': '@click', xml: 'x-data' };
+    const others = {
+        title: ':a @b x-c',
+        class: 'x-init',
+        'data-x-init': 'go()',
+        'aria-label': '@click',
+        xml: 'x-data'
+    };
     const box = element({ ...read, ...others });
     // A slider without a product, which the menu does not put into rows.
     const slider = element({ ...read, ...others, 'data-slider-type': 'generic' });
@@ -1842,10 +1848,7 @@ test('a slider that was closed in the middle of a turn is at rest when its panel
     const cms = withCmsBlock();
     cms.$el = {
         querySelectorAll: (selector) => {
-            assert.equal(
-                selector,
-                '[data-content-type=slider] > [data-track], [data-megamenu-turns] [data-track]'
-            );
+            assert.equal(selector, '[data-content-type=slider] > [data-track], [data-megamenu-turns] [data-track]');
             return [{ dispatchEvent: ({ type }) => told.push(type) }];
         }
     };
