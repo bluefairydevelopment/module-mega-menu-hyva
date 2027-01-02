@@ -301,12 +301,10 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
         self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
         self::assertSame(1, preg_match('~const ALPINES = /\^\(\?:([^)]+)\)/;~', $menu, $alpines));
-        self::assertSame(1, preg_match("/const ALPINE_HIDES = '\[([a-z-]+)\]\[([a-z-]+)\]';/", $menu, $hidden));
         self::assertStringContainsString(
             "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) {",
             $menu
         );
-        self::assertStringContainsString('root.querySelectorAll(ALPINE_HIDES).forEach(el => el.remove());', $menu);
         self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
         $removed = [
@@ -314,7 +312,6 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             "every `style` element but Page Builder's, which the server has marked",
             'every attribute whose name starts with '
                 . $this->inWords(['on', ...explode('|', $alpines[1])], 'or') . ', and `srcdoc`',
-            'every element with both ' . $this->inWords(array_slice($hidden, 1), 'and'),
             'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
             'where the value starts with ' . $this->inWords(
                 array_map(static fn (string $scheme): string => $scheme . ':', explode('|', $schemes[1])),
@@ -334,11 +331,18 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
     {
         $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
         self::assertStringContainsString("this.startSlider(slider, 'megamenu-snap-'", $menu, 'the menu has changed');
+        $left = [
+            'What a style, a class or a closed `<dialog>` hides stays hidden',
+            'what is in a `<template>` is not there',
+            'what Alpine.js would fill in stays empty or shows its placeholder',
+        ];
         $sentences = [
-            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider"],
-            'FEATURES.md' => ['needs Alpine.js works in a panel', "Hyvä's slider for other content than products does"],
+            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider", ...$left,
+                'only what Alpine.js fills in'],
+            'FEATURES.md' => ['needs Alpine.js works in a panel', "Hyvä's slider for other content than products does",
+                ...$left, 'only what Alpine.js fills in', 'only something that Alpine.js fills in'],
             'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
-                "Hyvä's own slider still turns with its arrows and dots"],
+                "Hyvä's own slider still turns with its arrows and dots", ...$left],
         ];
         foreach ($sentences as $document => $words) {
             foreach ($words as $part) {
