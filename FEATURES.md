@@ -215,12 +215,14 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
     needs Alpine.js works in a panel. Hyvä's slider for other content than products, that of its default theme 1.4 or
     later, does, because the menu starts it. What a style, a class or a closed `<dialog>` hides stays hidden, what is in
     a `<template>` is not there, and what Alpine.js would fill in stays empty or shows its placeholder;
-  - every element with `x-show` that has the class `fixed`, or `position: fixed` in its own style. A window that lies
-    over the page, such as a size chart that opens on a click, is left out. It would cover the shop;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
   - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;
   - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
+- When the panel opens for the first time, the menu also removes each element with `x-show`, and each one inside it, to
+  which your styles give `position: fixed`. A window that lies over the page, such as a size chart that opens on a
+  click, is left out: without Alpine.js it would always cover the shop. A block with nothing but such a window keeps its
+  button, and its panel is empty.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
 

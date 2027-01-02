@@ -593,10 +593,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const ALPINES = /^(?:x-|@|:|wire:)/;
     const ALPINE_FILLS = '[x-text], [x-html], [x-html-safe]';
     const ALPINE_TEMPLATES = 'template[x-for], template[x-if]';
-    // Whether Alpine opens this element as a window over the page. Without Alpine it would always lie there.
-    const isWindow = (el) => askElement(el, 'getAttributeNames').some(name => /^x-show(?:\.|$)/.test(name))
-        && (/(?:^|\s)fixed(?:\s|$)/.test(askElement(el, 'getAttribute', 'class') || '')
-            || /(?:^|;)\s*position\s*:\s*fixed\b/i.test(askElement(el, 'getAttribute', 'style') || ''));
+    // What Alpine would show and hide, and our mark on it instead.
+    const SHOWS = /^x-show(?:\.|$)/;
+    const TOGGLED = 'data-megamenu-toggled';
     // Hyvä's attribute for a slider, the options in its name with what its class calls them, and our mark on the
     // slider instead of it.
     const SNAP_SLIDER = /^x-snap-slider(?:\.|$)/;
@@ -894,10 +893,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     /^(javascript|data|vbscript):/.test((value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase());
                 const urlAttributes = ['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'background'];
                 root.querySelectorAll('*').forEach(el => {
-                    if (isWindow(el)) {
-                        askElement(el, 'remove');
-                    }
-                    askElement(el, 'removeAttribute', TURNS);
+                    [TURNS, TOGGLED].forEach(mark => askElement(el, 'removeAttribute', mark));
                     askElement(el, 'getAttributeNames').forEach(attribute => {
                         const name = attribute.toLowerCase();
                         const value = askElement(el, 'getAttribute', attribute);
@@ -905,6 +901,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                             askElement(el, 'setAttribute', TURNS, '');
                             Object.keys(SNAP_OPTIONS).filter(option => name.split('.').includes(option))
                                 .forEach(option => askElement(el, 'setAttribute', 'data-' + option, ''));
+                        }
+                        if (SHOWS.test(name)) {
+                            askElement(el, 'setAttribute', TOGGLED, '');
                         }
                         // srcdoc is a whole document (scripts included) in an iframe-like context.
                         if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) {
@@ -1469,6 +1468,12 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // page prints, and would load its scripts for Page Builder on every page.
             setUpPageBuilder(block) {
                 const each = (names, setUp) => forEachPart(block.querySelectorAll(names), setUp);
+                // A window that Alpine would open. Without Alpine it would always lie over the page.
+                each('[' + TOGGLED + '], [' + TOGGLED + '] *', el => {
+                    if (getComputedStyle(el).position === 'fixed') {
+                        askElement(el, 'remove');
+                    }
+                });
                 each('[data-content-type=buttons][data-same-width=true]', buttons => this.equalizeButtons(buttons));
                 each('[data-content-type=slider]', (slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
