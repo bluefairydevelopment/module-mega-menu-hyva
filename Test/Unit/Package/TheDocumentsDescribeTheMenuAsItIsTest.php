@@ -79,7 +79,8 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'event handlers of a block that run' => [
                 '/attributes will fire|block rendering will execute scripts/i',
                 'desktop.phtml',
-                "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) { el.removeAttribute(attr.name);",
+                "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) { "
+                    . 'el.removeAttribute(attr.name);',
             ],
             'a skeleton in the shape of the panel' => [
                 '/skeleton (?:mimics|fades out)|placeholder columns/i',
