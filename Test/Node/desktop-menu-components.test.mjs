@@ -1362,6 +1362,28 @@ test('only a slider with products stands in rows; one with banners stays as it i
     assert.deepEqual(track.written(), { 'data-track': '' });
 });
 
+test('no attribute that Alpine reads is left in a CMS block', () => {
+    const read = {
+        'x-init': 'go()',
+        'x-data': '{ open: false }',
+        'x-on:click': 'go()',
+        '@click.prevent': 'go()',
+        'x-bind:title': 'name',
+        ':title': 'name',
+        'x-html': 'text',
+        'x-effect': 'go()',
+        'x-snap-slider.auto-pager': ''
+    };
+    const others = { title: ':a @b x-c', class: 'x-init', 'data-x-init': 'go()', 'aria-label': '@click', xml: 'x-data' };
+    const box = element({ ...read, ...others });
+    // A slider without a product, which the menu does not put into rows.
+    const slider = element({ ...read, ...others, 'data-slider-type': 'generic' });
+    browser.parsed = element({}, { '*': [box, slider], '[data-slider-type]': [slider] });
+    root().sanitizeCmsHtml('<p></p>', 9);
+    assert.deepEqual(box.written(), others);
+    assert.deepEqual(slider.written(), { ...others, 'data-slider-type': 'generic' });
+});
+
 test("of the styles of a CMS block only those that the server has named as Page Builder's stay", () => {
     const style = (attributes, textContent) => ({
         ...element(attributes),
