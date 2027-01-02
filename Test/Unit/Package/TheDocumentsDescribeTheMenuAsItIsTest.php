@@ -79,7 +79,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'event handlers of a block that run' => [
                 '/attributes will fire|block rendering will execute scripts/i',
                 'desktop.phtml',
-                "if (name.startsWith('on') || name === 'srcdoc') { el.removeAttribute(attr.name);",
+                "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) { el.removeAttribute(attr.name);",
             ],
             'a skeleton in the shape of the panel' => [
                 '/skeleton (?:mimics|fades out)|placeholder columns/i',
@@ -299,13 +299,21 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         ));
         self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
         self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
-        self::assertStringContainsString("if (name.startsWith('on') || name === 'srcdoc') {", $menu);
+        self::assertSame(1, preg_match('~const ALPINES = /\^\(\?:([^)]+)\)/;~', $menu, $alpines));
+        self::assertSame(1, preg_match("/const ALPINE_HIDES = '\[([a-z-]+)\]\[([a-z-]+)\]';/", $menu, $hidden));
+        self::assertStringContainsString(
+            "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) {",
+            $menu
+        );
+        self::assertStringContainsString('root.querySelectorAll(ALPINE_HIDES).forEach(el => el.remove());', $menu);
         self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
         $removed = [
             'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
             "every `style` element but Page Builder's, which the server has marked",
-            'every attribute whose name starts with `on`, and `srcdoc`',
+            'every attribute whose name starts with '
+                . $this->inWords(['on', ...explode('|', $alpines[1])], 'or') . ', and `srcdoc`',
+            'every element with both ' . $this->inWords(array_slice($hidden, 1), 'and'),
             'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
             'where the value starts with ' . $this->inWords(
                 array_map(static fn (string $scheme): string => $scheme . ':', explode('|', $schemes[1])),
@@ -316,6 +324,24 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         foreach (['README.md', 'FEATURES.md'] as $document) {
             foreach ($removed as $words) {
                 self::assertStringContainsString($words, $this->read($document), $document);
+            }
+        }
+    }
+
+    /** M2MAP-1350: a merchant who has put something with Alpine into a block learns that it stops in a panel. */
+    public function testTheDocumentsSayThatNothingWithAlpineWorksInAPanelButHyvasSlider(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString("this.startSlider(slider, 'megamenu-snap-'", $menu, 'the menu has changed');
+        $sentences = [
+            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider"],
+            'FEATURES.md' => ['needs Alpine.js works in a panel', "Hyvä's slider for other content than products does"],
+            'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
+                "Hyvä's own slider still turns with its arrows and dots"],
+        ];
+        foreach ($sentences as $document => $words) {
+            foreach ($words as $part) {
+                self::assertStringContainsString($part, $this->read($document), $document);
             }
         }
     }

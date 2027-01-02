@@ -293,7 +293,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                              x-html renders raw HTML from the server-side GraphQL resolver.
                                              Content is admin-controlled (same trust level as server-rendered
                                              CMS blocks).  sanitizeCmsHtml() takes out scripts, inline event
-                                             handlers and script URLs first; style attributes and forms stay.
+                                             handlers, script URLs and Alpine's attributes first; style attributes
+                                             and forms stay.
                                              Restrict CMS block content to trusted admins only.
                                              The classes put the products of a widget, a carousel or a slider
                                              into rows, as many in each as the panel has room for: Hyvä's own
@@ -301,6 +302,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                                              showSliderInRows() marks a slider of products with
                                              data-product-rows; one with banners has no mark.
                                              A long name or price breaks inside its card. -->
+                                        <?php
+                                        /*
+                                         * x-html starts Alpine on what it has put into the page. Without a strict
+                                         * policy Alpine runs any code in its attributes, and under one it still
+                                         * calls every function that the menu round the block has. So none of its
+                                         * attributes may be left in a block. Hyvä's own slider is started by one:
+                                         * it is marked instead, and startSlider() starts it.
+                                         */
+                                        ?>
                                         <template x-if="isCmsBlock">
                                             <div
                                                 class="megamenu-cms-block
@@ -559,15 +569,24 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     // The address of a frame that shows nothing.
     const NO_ADDRESS = /^\s*(about:blank|$)/i;
     // Frames, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
-    // have; and the mark that showsNothing() gives, in its own copy of the block, to each element round one.
+    // have; and the mark that showsNothing() gives, in its own copy of the block, to one and each element round it.
     const FRAMES_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
     const EMPTIED = 'data-megamenu-emptied';
+    // The attributes that Alpine reads, what it hides until somebody opens it, and what it fills: nothing does so here.
+    const ALPINES = /^(?:x-|@|:)/;
+    const ALPINE_HIDES = '[x-cloak][x-show]';
+    const ALPINE_FILLS = '[x-data], [x-init], [x-html], [x-text]';
+    // Hyvä's attribute for a slider, the options in its name, and our mark on the slider instead of it.
+    const SNAP_SLIDER = /^x-snap-slider(?:\.|$)/;
+    const SNAP_OPTIONS = ['auto-pager', 'group-pager', 'loop', 'force-pager'];
+    const TURNS = 'data-megamenu-turns';
     // A block in which the server can have counted something that a panel does not show.
-    const MAY_BE_UNSEEN = /<(?:script|iframe|frame|object|embed|svg|math)\b|\bdata-content-type=["']?map\b/i;
+    const MAY_BE_UNSEEN = new RegExp('<(?:script|iframe|frame|object|embed|svg|math)\\b'
+        + '|\\bdata-content-type=["\']?map\\b|[\\s"\'/](?:x-|[@:])[a-z]', 'i');
     // Elements that show nothing by themselves. The server's rule is BlueFairy\MegaMenu\Model\Panel\VisibleContent.
     const BOX = ':is(a, article, aside, b, br, center, dd, div, dl, dt, em, figcaption, figure, footer, h1, h2, h3, '
         + 'h4, h5, h6, header, hr, i, li, main, nav, ol, p, section, small, span, strong, table, tbody, td, th, '
-        + 'thead, tr, u, ul):not([data-mage-init], [data-bind], [x-data], [x-init], [x-html], [x-text])';
+        + 'thead, tr, u, ul):not([data-mage-init], [data-bind])';
     const PAGE_BUILDERS = ':is([data-content-type], [data-element], [data-pb-style], [class^=pagebuilder-])';
     // What Page Builder, and Magento's widget for a CMS block, write round a content of any kind.
     const MAGENTOS_CLASS = new RegExp('^(?:pagebuilder-.*|row-full-width-inner|tabs-navigation|tabs-content|tab-header'
@@ -834,6 +853,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     'script, iframe, frame, frameset, object, embed, template, svg, math, link, meta, base, '
                     + 'noscript, noembed, noframes'
                 ).forEach(el => el.remove());
+                root.querySelectorAll(ALPINE_HIDES).forEach(el => el.remove());
                 // The server lets no stored style through but Page Builder's, and marks those: each rule in them is for
                 // elements that it names one by one. Any other style here comes from a widget and could be for the
                 // whole page. The text of a style is read as HTML once more, so it may not begin a tag.
@@ -849,10 +869,16 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     /^(javascript|data|vbscript):/.test((value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase());
                 const urlAttributes = ['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'background'];
                 root.querySelectorAll('*').forEach(el => {
+                    el.removeAttribute(TURNS);
                     Array.from(el.attributes).forEach(attr => {
                         const name = attr.name.toLowerCase();
+                        if (SNAP_SLIDER.test(name)) {
+                            el.setAttribute(TURNS, '');
+                            SNAP_OPTIONS.filter(option => name.split('.').includes(option))
+                                .forEach(option => el.setAttribute('data-' + option, ''));
+                        }
                         // srcdoc is a whole document (scripts included) in an iframe-like context.
-                        if (name.startsWith('on') || name === 'srcdoc') {
+                        if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) {
                             el.removeAttribute(attr.name);
                         } else if (urlAttributes.includes(name) && badScheme(attr.value)) {
                             el.removeAttribute(attr.name);
@@ -869,7 +895,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                         }
                     });
                 });
-                // Hyvä has the same attribute on a slider of banners or other content. That one stays as it is.
+                // Hyvä has the same attribute on a slider of banners or other content. That one turns: startSlider().
                 root.querySelectorAll('[data-slider-type]').forEach(slider => {
                     if (slider.querySelector('.product-item')) {
                         this.showSliderInRows(slider, panelId);
@@ -893,8 +919,8 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 }
                 const read = (text) => new DOMParser().parseFromString('<body>' + text, 'text/html').body;
                 const stored = read(html);
-                stored.querySelectorAll(FRAMES_AND_MAPS).forEach(el => {
-                    for (let box = el.parentElement; box; box = box.parentElement) {
+                stored.querySelectorAll([FRAMES_AND_MAPS, ALPINE_HIDES, ALPINE_FILLS].join()).forEach(el => {
+                    for (let box = el; box; box = box.parentElement) {
                         box.setAttribute(EMPTIED, '');
                     }
                 });
@@ -908,7 +934,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     && Array.from(left.querySelectorAll('*')).every(el => this.isEmptyBox(el));
             },
             // Whether an element without a text shows nothing by itself. One with a class or an id of the merchant can
-            // be filled by a style of the theme, unless it was there for a frame or a map.
+            // be filled by a style of the theme, unless it was there for a frame, a map or Alpine.
             isEmptyBox(el) {
                 const { contentType, videoSrc, backgroundImages } = el.dataset;
                 if (!el.matches(BOX) || el.hasAttribute(HELD_PLAYER) || videoSrc
@@ -953,7 +979,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 const inPanel = (id) => ids.has(id) ? id + '-panel-' + panelId : id;
                 elements.forEach(el => {
                     Array.from(el.attributes).forEach(({ name, value }) => {
-                        if (/^(x-|@|:)/.test(name)) {
+                        if (ALPINES.test(name) || name === TURNS) {
                             el.removeAttribute(name);
                         } else if (name === 'id') {
                             el.setAttribute(name, inPanel(value));
@@ -1409,6 +1435,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 block.querySelectorAll('[data-content-type=slider]').forEach((slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
                 });
+                block.querySelectorAll('[' + TURNS + ']').forEach((slider, index) => {
+                    this.startSlider(slider, 'megamenu-snap-' + this.panelItemId + '-' + (index + 1));
+                });
                 block.querySelectorAll('[data-content-type=banner], [data-content-type=slide]')
                     .forEach(place => this.setUpHover(place));
                 block.querySelectorAll('[data-background-images]').forEach(place => this.showPicture(place));
@@ -1495,7 +1524,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     return;
                 }
                 const atRest = 'onscrollend' in window ? 'scrollend' : 'scroll';
-                this.$el.querySelectorAll('[data-content-type=slider] > [data-track]')
+                this.$el.querySelectorAll('[data-content-type=slider] > [data-track], [' + TURNS + '] [data-track]')
                     .forEach(track => track.dispatchEvent(new Event(atRest)));
             },
             // A slider of banners works with Hyvä's own class for sliders and has the arrows of the theme. The id is
@@ -1535,6 +1564,15 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     }
                 }
                 this.keepFocus(slider, track, new SnapSlider(slider, { autoPager: hasDots, groupPager: true }));
+            },
+            // A slider of Hyvä itself has its track, its arrows and its options. Without the class it can be scrolled.
+            startSlider(slider, id) {
+                const track = slider.querySelector('[data-track]');
+                if (typeof SnapSlider === 'undefined' || !track) {
+                    return;
+                }
+                slider.id = slider.id || id;
+                this.keepFocus(slider, track, new SnapSlider(slider));
             },
             // Hyvä's class switches an arrow off at the last slide, and a slide with its links while it is out of view.
             // The browser takes the focus off them, to no element at all, and Escape could not bring it back to the

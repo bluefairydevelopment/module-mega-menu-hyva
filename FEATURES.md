@@ -210,7 +210,9 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
     `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and a `width` and
     `height` that are numbers, and nothing else: the menu makes a frame of its own for it in the open panel;
   - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
-  - every attribute whose name starts with `on`, and `srcdoc`;
+  - every attribute whose name starts with `on`, `x-`, `@` or `:`, and `srcdoc`. So nothing in a block that needs
+    Alpine.js works in a panel. Hyvä's slider for other content than products does, because the menu starts it;
+  - every element with both `x-cloak` and `x-show`, which Alpine.js would keep hidden until somebody opens it;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
   - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;
