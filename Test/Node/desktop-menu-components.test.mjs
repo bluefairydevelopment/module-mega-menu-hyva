@@ -48,6 +48,8 @@ const browser = {
     maps: [],
     // Whether the shopper has a pointer that can rest on an element, as a mouse can.
     canHover: true,
+    // The position that the page's styles give to an element.
+    positions: new Map(),
     // Whether the theme has that class, and how many elements its arrows' template has side by side.
     hasSliders: true,
     arrows: 1,
@@ -68,6 +70,7 @@ afterEach(() => {
     browser.changes = [];
     browser.maps = [];
     browser.canHover = true;
+    browser.positions = new Map();
     delete browser.window.google;
     delete browser.window.gm_authFailure;
     delete browser.window.jarallax;
@@ -172,6 +175,7 @@ function loadComponents() {
         },
         Document: { prototype: { querySelector: (selector) => (selector === 'body' ? browser.parsed : null) } },
         Element: { prototype: new Proxy({}, { get: (_, method) => itsOwn(method) }) },
+        getComputedStyle: (el) => ({ position: browser.positions.get(el) ?? 'static' }),
         URL,
         CustomEvent: class {
             constructor(type, options) {
@@ -1475,39 +1479,54 @@ test('@M2MAP-1350 what Alpine would hide at first is in the block, without its a
     browser.parsed = element({}, { '[x-cloak][x-show]': [hidden], '*': [hidden] });
     root().sanitizeCmsHtml('<p></p>', 9);
     assert.equal(hidden.isRemoved, false);
-    assert.deepEqual(hidden.written(), { class: 'later' });
+    assert.deepEqual(hidden.written(), { class: 'later', 'data-megamenu-toggled': '' });
 });
 
-test('@M2MAP-1350 a window that Alpine opens over the page is left out of a CMS block', () => {
-    const windows = [
-        { 'x-show': 'open', class: 'fixed inset-0' },
-        { 'x-show.important': 'open', 'x-cloak': '', class: 'z-50\nfixed' },
-        { 'x-show': 'open', style: 'color: red; POSITION : fixed' },
-        { 'x-show': 'open', style: 'position:fixed!important' }
-    ];
-    const others = [
-        { class: 'fixed inset-0' },
-        { 'x-shown': 'open', class: 'fixed' },
-        { 'x-show': 'open', class: 'fixed-price md:fixed' },
-        { 'x-show': 'open', style: 'position: absolute; background-position: fixed' },
-        { 'x-show': 'open' }
-    ];
-    const isLeftOut = (attributes) => {
+test('@M2MAP-1350 what Alpine would show and hide has a mark of the menu, and nothing else has it', () => {
+    const marked = (attributes) => {
         const box = element(attributes);
         browser.parsed = element({}, { '*': [box] });
         root().sanitizeCmsHtml('<p></p>', 9);
-        return box.isRemoved;
+        assert.equal(box.isRemoved, false, JSON.stringify(attributes));
+        return 'data-megamenu-toggled' in box.written();
     };
-    for (const attributes of windows) {
-        assert.equal(isLeftOut(attributes), true, JSON.stringify(attributes));
+    for (const name of ['x-show', 'x-show.important', 'x-show.transition.opacity']) {
+        assert.equal(marked({ [name]: 'open', class: 'fixed' }), true, name);
     }
-    for (const attributes of others) {
-        assert.equal(isLeftOut(attributes), false, JSON.stringify(attributes));
+    for (const name of ['x-shown', 'x-cloak', 'data-x-show', 'data-megamenu-toggled']) {
+        assert.equal(marked({ [name]: '', class: 'fixed' }), false, name);
     }
-    const form = formWith(null, windows[0]);
+    const form = formWith(null, { 'x-show': 'open' });
     browser.parsed = element({}, { '*': [form] });
     root().sanitizeCmsHtml('<form></form>', 9);
-    assert.equal(unhidden.get(form).isRemoved, true, 'a form with fields');
+    assert.deepEqual(unhidden.get(form).written(), { 'data-megamenu-toggled': '' }, 'a form with fields');
+});
+
+test('@M2MAP-1350 a window over the page goes before the rest of its block is set up', () => {
+    const cms = withCmsBlock();
+    const shown = { absolute: element({}), static: element({}), '': element({}) };
+    const windows = [element({}), formWith(null, {})];
+    browser.positions = new Map([
+        ...windows.map((each) => [each, 'fixed']),
+        ...Object.entries(shown).map(([position, each]) => [each, position])
+    ]);
+    const isGone = (each) => (unhidden.get(each) ?? each).isRemoved;
+    const asked = [];
+    cms.equalizeButtons = () => assert.deepEqual(windows.map(isGone), [true, true], 'the buttons came first');
+    const found = {
+        '[data-megamenu-toggled], [data-megamenu-toggled] *': [...Object.values(shown), ...windows],
+        '[data-content-type=buttons][data-same-width=true]': ['buttons']
+    };
+    cms.setUpPageBuilder({
+        querySelectorAll: (selector) => {
+            asked.push(selector);
+            return found[selector] ?? [];
+        },
+        dispatchEvent: () => {}
+    });
+    assert.equal(asked[0], '[data-megamenu-toggled], [data-megamenu-toggled] *');
+    assert.deepEqual(windows.map(isGone), [true, true]);
+    assert.deepEqual(Object.values(shown).map(isGone), [false, false, false]);
 });
 
 test('@M2MAP-1350 a field of a form hides nothing of the form from the cleaning', () => {
@@ -1626,7 +1645,7 @@ test('the sliders, buttons and videos of a block are set up, then the panel is p
         '[data-megamenu-turns]': ['brands']
     };
     cms.setUpPageBuilder({
-        querySelectorAll: (selector) => found[selector],
+        querySelectorAll: (selector) => found[selector] ?? [],
         dispatchEvent: ({ type, bubbles }) => done.push([type, bubbles])
     });
     assert.deepEqual(done, [
@@ -1672,7 +1691,7 @@ test('@M2MAP-1350 a part of a block that cannot be set up costs none of the othe
         '[data-megamenu-turns]': ['broken brands', 'brands']
     };
     cms.setUpPageBuilder({
-        querySelectorAll: (selector) => found[selector],
+        querySelectorAll: (selector) => found[selector] ?? [],
         dispatchEvent: ({ type }) => done.push(type)
     });
     assert.deepEqual(done, [

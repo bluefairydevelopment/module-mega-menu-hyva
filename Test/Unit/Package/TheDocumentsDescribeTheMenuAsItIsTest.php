@@ -307,10 +307,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         );
         self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
-        self::assertStringContainsString('if (isWindow(el)) {', $menu);
-
         $removed = [
-            'every element with `x-show` that has the class `fixed`, or `position: fixed` in its own style',
             'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
             "every `style` element but Page Builder's, which the server has marked",
             'every attribute whose name starts with '
@@ -339,6 +336,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'what is in a `<template>` is not there',
             'what Alpine.js would fill in stays empty or shows its placeholder',
             'A window that lies over the page, such as a size chart that opens on a click, is left out',
+            'A block with nothing but such a window keeps its button, and its panel is empty',
             "unless a box with a class of your own is round it, which your theme's styles can fill",
             'its default theme 1.4 or later',
         ];
@@ -355,6 +353,21 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             foreach ($words as $part) {
                 self::assertStringContainsString($part, $this->read($document), $document);
             }
+        }
+    }
+
+    /** M2MAP-1350: the browser says what lies over the page, not the names of classes. */
+    public function testTheDocumentsSayWhichWindowsAreLeftOut(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString("if (getComputedStyle(el).position === 'fixed') {", $menu);
+        self::assertStringContainsString("each('[' + TOGGLED + '], [' + TOGGLED + '] *'", $menu);
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            self::assertStringContainsString(
+                'each element with `x-show`, and each one inside it, to which your styles give `position: fixed`',
+                $this->read($document),
+                $document
+            );
         }
     }
 
