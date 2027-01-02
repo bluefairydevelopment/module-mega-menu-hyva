@@ -79,7 +79,8 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'event handlers of a block that run' => [
                 '/attributes will fire|block rendering will execute scripts/i',
                 'desktop.phtml',
-                "if (name.startsWith('on') || name === 'srcdoc') { el.removeAttribute(attr.name);",
+                "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) { "
+                    . "askElement(el, 'removeAttribute', attribute);",
             ],
             'a skeleton in the shape of the panel' => [
                 '/skeleton (?:mimics|fades out)|placeholder columns/i',
@@ -299,13 +300,18 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         ));
         self::assertSame(1, preg_match("/const urlAttributes = \[(.*?)\]/", $menu, $attributes));
         self::assertSame(1, preg_match('~/\^\(([a-z|]+)\):/\.test\(~', $menu, $schemes));
-        self::assertStringContainsString("if (name.startsWith('on') || name === 'srcdoc') {", $menu);
+        self::assertSame(1, preg_match('~const ALPINES = /\^\(\?:([^)]+)\)/;~', $menu, $alpines));
+        self::assertStringContainsString(
+            "if (name.startsWith('on') || name === 'srcdoc' || ALPINES.test(name)) {",
+            $menu
+        );
         self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
         $removed = [
             'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
             "every `style` element but Page Builder's, which the server has marked",
-            'every attribute whose name starts with `on`, and `srcdoc`',
+            'every attribute whose name starts with '
+                . $this->inWords(['on', ...explode('|', $alpines[1])], 'or') . ', and `srcdoc`',
             'the attributes ' . $this->inWords(explode(', ', str_replace("'", '', $attributes[1])), 'and'),
             'where the value starts with ' . $this->inWords(
                 array_map(static fn (string $scheme): string => $scheme . ':', explode('|', $schemes[1])),
@@ -318,6 +324,68 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
                 self::assertStringContainsString($words, $this->read($document), $document);
             }
         }
+    }
+
+    /** M2MAP-1350: a merchant who has put something with Alpine into a block learns that it stops in a panel. */
+    public function testTheDocumentsSayThatNothingWithAlpineWorksInAPanelButHyvasSlider(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString("this.startSlider(slider, 'megamenu-snap-'", $menu, 'the menu has changed');
+        $left = [
+            'What a style, a class or a closed `<dialog>` hides stays hidden',
+            'what is in a `<template>` is not there',
+            'what Alpine.js would fill in stays empty or shows its placeholder',
+            'A window that lies over the page, such as a size chart that opens on a click, is left out',
+            'A block with nothing but such a window, with a text in it, keeps its button, and its panel is empty',
+            "unless a further box with a class or an ID of your own is round it, which your theme's styles can fill",
+            'its default theme 1.4 or later',
+        ];
+        $sentences = [
+            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider, that of", ...$left,
+                'only what Alpine.js fills in'],
+            'FEATURES.md' => ['nothing in a block that needs Alpine.js works in a panel',
+                "Hyvä's slider for other content than products, that of", ...$left, 'only what Alpine.js fills in',
+                'only something that Alpine.js fills in'],
+            'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
+                "Hyvä's own slider, that of", 'still turns with its arrows and dots', ...$left],
+        ];
+        foreach ($sentences as $document => $words) {
+            foreach ($words as $part) {
+                self::assertStringContainsString($part, $this->read($document), $document);
+            }
+        }
+    }
+
+    /** M2MAP-1350: the browser says what lies over the page, not the names of classes. */
+    public function testTheDocumentsSayWhichWindowsAreLeftOut(): void
+    {
+        $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
+        self::assertStringContainsString("if (getComputedStyle(el).position === 'fixed') {", $menu);
+        self::assertStringContainsString("each('[' + TOGGLED + '], [' + TOGGLED + '] *'", $menu);
+        self::assertStringContainsString('const SHOWS = /^x-show(?:\.|$)/;', $menu);
+        self::assertStringContainsString(
+            "if (SHOWS.test(name)) { askElement(el, 'setAttribute', TOGGLED, ''); }",
+            $menu
+        );
+        foreach (['README.md', 'FEATURES.md'] as $document) {
+            self::assertStringContainsString(
+                'each element with `x-show`, and each one inside it, to which your styles give `position: fixed`',
+                $this->read($document),
+                $document
+            );
+        }
+    }
+
+    /** M2MAP-1350: who updates is told before the update, not only where the cleaning is described. */
+    public function testTheReadmeSaysBeforeAnUpdateThatABlockWithAlpineStops(): void
+    {
+        $readme = (string) file_get_contents(dirname(__DIR__, 3) . '/README.md');
+        self::assertSame(1, preg_match('/^## Before You Update\n.*?(?=^## )/ms', $readme, $section));
+        foreach (['needs Alpine.js', 'stops working in a panel', 'in an open panel', '`<details>`'] as $words) {
+            self::assertStringContainsString($words, $section[0]);
+        }
+        $changes = (string) file_get_contents(dirname(__DIR__, 3) . '/CHANGELOG.md');
+        self::assertMatchesRegularExpression('/^- .*Alpine\.js.*"Before You Update"/m', $changes);
     }
 
     /**

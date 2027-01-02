@@ -53,8 +53,9 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
   while closed and turns up while open. The category page is the panel's first link, **See all <category>**
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
 - A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
-  list without products, only a frame that a panel does not show, or only a map in a store without a key for Google Maps. Until it
-  is opened for the first time on a page it is a button. The keyboard focus moves to the link. If the block of such a frame or map has a text too that is hidden in Page Builder, the button stays, and its panel is empty
+  list without products, only a frame that a panel does not show, only what Alpine.js fills in (unless a further box
+  with a class or an ID of your own is round it, which your theme's styles can fill), or only a map in a store without a
+  key for Google Maps. Until it is opened for the first time on a page it is a button. The keyboard focus moves to the link. If its block has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
@@ -210,11 +211,18 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
     `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and a `width` and
     `height` that are numbers, and nothing else: the menu makes a frame of its own for it in the open panel;
   - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
-  - every attribute whose name starts with `on`, and `srcdoc`;
+  - every attribute whose name starts with `on`, `x-`, `@`, `:` or `wire:`, and `srcdoc`. So nothing in a block that
+    needs Alpine.js works in a panel. Hyvä's slider for other content than products, that of its default theme 1.4 or
+    later, does, because the menu starts it. What a style, a class or a closed `<dialog>` hides stays hidden, what is in
+    a `<template>` is not there, and what Alpine.js would fill in stays empty or shows its placeholder;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
   - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;
   - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
+- When the panel opens for the first time, the menu also removes each element with `x-show`, and each one inside it, to
+  which your styles give `position: fixed`. A window that lies over the page, such as a size chart that opens on a
+  click, is left out: without Alpine.js it would always cover the shop. A block with nothing but such a window, with a text
+  in it, keeps its button, and its panel is empty.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
 
@@ -564,7 +572,7 @@ Every category has its own settings, for All Store Views or for one store view.
   settings for each answer, and is not a column of a table. It is true when the category's entry is enabled and
   the category has subcategories, or its featured picture, CMS block or products can be shown on the store view
 - A category that turns from a button into a link when you point at it has an empty panel: its CMS block shows nothing to
-  this shopper. Give the block a text, or its product list products that the shopper may see
+  this shopper, for example only something that Alpine.js fills in. Give the block a text, or its product list products that the shopper may see
 - Verify GraphQL endpoint is accessible at `/graphql`
 - Look at the `/graphql` request in the Network tab: a GraphQL error is an `errors` entry in its answer. The browser console
   shows only a network error or an answer that is not JSON; a timeout writes nothing
