@@ -53,9 +53,9 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
   while closed and turns up while open. The category page is the panel's first link, **See all <category>**
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
 - A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
-  list without products, only a frame that a panel does not show, only what Alpine.js fills in (unless a box with a
-  class of your own is round it, which your theme's styles can fill), or only a map in a store without a key for Google
-  Maps. Until it is opened for the first time on a page it is a button. The keyboard focus moves to the link. If its block has a text too that is hidden in Page Builder, the button stays, and its panel is empty
+  list without products, only a frame that a panel does not show, only what Alpine.js fills in (unless a further box
+  with a class or an ID of your own is round it, which your theme's styles can fill), or only a map in a store without a
+  key for Google Maps. Until it is opened for the first time on a page it is a button. The keyboard focus moves to the link. If its block has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
@@ -221,8 +221,8 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
   - in a product slider or carousel, the arrows, the dots and what starts its script. Its ids get the number of the panel.
 - When the panel opens for the first time, the menu also removes each element with `x-show`, and each one inside it, to
   which your styles give `position: fixed`. A window that lies over the page, such as a size chart that opens on a
-  click, is left out: without Alpine.js it would always cover the shop. A block with nothing but such a window keeps its
-  button, and its panel is empty.
+  click, is left out: without Alpine.js it would always cover the shop. A block with nothing but such a window, with a text
+  in it, keeps its button, and its panel is empty.
 - Everything else stays, for example `style` attributes, forms and links to other sites. This is a second line of
   defence: let only people you trust edit CMS blocks.
 

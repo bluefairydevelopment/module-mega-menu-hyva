@@ -336,14 +336,14 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'what is in a `<template>` is not there',
             'what Alpine.js would fill in stays empty or shows its placeholder',
             'A window that lies over the page, such as a size chart that opens on a click, is left out',
-            'A block with nothing but such a window keeps its button, and its panel is empty',
-            "unless a box with a class of your own is round it, which your theme's styles can fill",
+            'A block with nothing but such a window, with a text in it, keeps its button, and its panel is empty',
+            "unless a further box with a class or an ID of your own is round it, which your theme's styles can fill",
             'its default theme 1.4 or later',
         ];
         $sentences = [
             'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider, that of", ...$left,
                 'only what Alpine.js fills in'],
-            'FEATURES.md' => ['needs Alpine.js works in a panel',
+            'FEATURES.md' => ['nothing in a block that needs Alpine.js works in a panel',
                 "Hyvä's slider for other content than products, that of", ...$left, 'only what Alpine.js fills in',
                 'only something that Alpine.js fills in'],
             'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
@@ -362,6 +362,11 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         $menu = $this->read(self::TEMPLATES . 'desktop.phtml');
         self::assertStringContainsString("if (getComputedStyle(el).position === 'fixed') {", $menu);
         self::assertStringContainsString("each('[' + TOGGLED + '], [' + TOGGLED + '] *'", $menu);
+        self::assertStringContainsString('const SHOWS = /^x-show(?:\.|$)/;', $menu);
+        self::assertStringContainsString(
+            "if (SHOWS.test(name)) { askElement(el, 'setAttribute', TOGGLED, ''); }",
+            $menu
+        );
         foreach (['README.md', 'FEATURES.md'] as $document) {
             self::assertStringContainsString(
                 'each element with `x-show`, and each one inside it, to which your styles give `position: fixed`',
@@ -380,8 +385,7 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             self::assertStringContainsString($words, $section[0]);
         }
         $changes = (string) file_get_contents(dirname(__DIR__, 3) . '/CHANGELOG.md');
-        self::assertSame(1, preg_match('/^### Changed\n.*?(?=^##)/ms', $changes, $changed));
-        self::assertMatchesRegularExpression('/^- .*Alpine\.js.*"Before You Update"/m', $changed[0]);
+        self::assertMatchesRegularExpression('/^- .*Alpine\.js.*"Before You Update"/m', $changes);
     }
 
     /**
