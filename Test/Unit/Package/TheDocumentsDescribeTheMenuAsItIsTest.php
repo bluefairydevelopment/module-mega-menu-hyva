@@ -307,7 +307,10 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
         );
         self::assertStringContainsString("root.querySelectorAll('style').forEach(el => {", $menu);
 
+        self::assertStringContainsString('if (isWindow(el)) {', $menu);
+
         $removed = [
+            'every element with `x-show` that has the class `fixed`, or `position: fixed` in its own style',
             'the elements ' . $this->inWords(explode(', ', $elements[1] . $elements[2]), 'and'),
             "every `style` element but Page Builder's, which the server has marked",
             'every attribute whose name starts with '
@@ -343,7 +346,8 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider, that of", ...$left,
                 'only what Alpine.js fills in'],
             'FEATURES.md' => ['needs Alpine.js works in a panel',
-                "Hyvä's slider for other content than products, that of", ...$left, 'only what Alpine.js fills in', 'only something that Alpine.js fills in'],
+                "Hyvä's slider for other content than products, that of", ...$left, 'only what Alpine.js fills in',
+                'only something that Alpine.js fills in'],
             'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
                 "Hyvä's own slider, that of", 'still turns with its arrows and dots', ...$left],
         ];

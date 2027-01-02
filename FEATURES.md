@@ -53,8 +53,9 @@ The desktop navigation bar displays top-level categories in a horizontal layout.
   while closed and turns up while open. The category page is the panel's first link, **See all <category>**
 - Categories without a panel or children, CMS Page items and Custom Link items are plain links
 - A category without subcategories becomes a plain link when its panel arrives with nothing in it, for example a product
-  list without products, only a frame that a panel does not show, only what Alpine.js fills in, or only a map in a store
-  without a key for Google Maps. Until it is opened for the first time on a page it is a button. The keyboard focus moves to the link. If its block has a text too that is hidden in Page Builder, the button stays, and its panel is empty
+  list without products, only a frame that a panel does not show, only what Alpine.js fills in (unless a box with a
+  class of your own is round it, which your theme's styles can fill), or only a map in a store without a key for Google
+  Maps. Until it is opened for the first time on a page it is a button. The keyboard focus moves to the link. If its block has a text too that is hidden in Page Builder, the button stays, and its panel is empty
 
 ![Desktop item opened from the keyboard: one toggle, caret turned up, "See all Gear" first](docs/images/desktop-toggle-see-all.png)
 - All other interactive elements (logo, search, account menu) remain unchanged
@@ -210,10 +211,12 @@ A *CMS Block* panel renders an active CMS block above the links, across the pane
     `https` address of the player at `www.youtube.com`, `www.youtube-nocookie.com` or `player.vimeo.com`, and a `width` and
     `height` that are numbers, and nothing else: the menu makes a frame of its own for it in the open panel;
   - every `style` element but Page Builder's, which the server has marked with `data-megamenu-styles`;
-  - every attribute whose name starts with `on`, `x-`, `@` or `:`, and `srcdoc`. So nothing in a block that needs
-    Alpine.js works in a panel. Hyvä's slider for other content than products does, because the menu starts it. What a
-    style, a class or a closed `<dialog>` hides stays hidden, what is in a `<template>` is not there, and what
-    Alpine.js would fill in stays empty or shows its placeholder;
+  - every attribute whose name starts with `on`, `x-`, `@`, `:` or `wire:`, and `srcdoc`. So nothing in a block that
+    needs Alpine.js works in a panel. Hyvä's slider for other content than products, that of its default theme 1.4 or
+    later, does, because the menu starts it. What a style, a class or a closed `<dialog>` hides stays hidden, what is in
+    a `<template>` is not there, and what Alpine.js would fill in stays empty or shows its placeholder;
+  - every element with `x-show` that has the class `fixed`, or `position: fixed` in its own style. A window that lies
+    over the page, such as a size chart that opens on a click, is left out. It would cover the shop;
   - the attributes `href`, `src`, `action`, `formaction`, `xlink:href`, `poster` and `background` where the value
     starts with `javascript:`, `data:` or `vbscript:`;
   - the address, the preview picture and the `autoplay` of a video or sound file, which come back when the panel opens;

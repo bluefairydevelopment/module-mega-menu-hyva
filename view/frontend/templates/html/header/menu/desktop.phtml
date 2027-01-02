@@ -568,33 +568,35 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     const PLAYER_SIZE = /^\d{1,4}$/;
     // The address of a frame that shows nothing.
     const NO_ADDRESS = /^\s*(about:blank|$)/i;
-    // For a field's name a browser gives the field, and not what its form has under that name: with a field called
-    // "attributes" nobody sees the attributes of the form. So each element of a CMS block that can be a form is asked
-    // through this, which no field can hide.
+    // Asks the element itself, whatever the fields of a form are called.
     const askElement = (el, method, ...given) => Element.prototype[method].apply(el, given);
-    // The body of this HTML in a document that loads and runs nothing. A picture or a form can hide document.body, too.
+    // The body of this HTML in a document that loads and runs nothing.
     // The tag of the body first: a style before any other content would go to the head and be lost.
     const readBlock = (html) => {
         const parsed = new DOMParser().parseFromString('<body>' + html, 'text/html');
         return Document.prototype.querySelector.call(parsed, 'body');
     };
-    // Calls setUp(part, index) for each of these parts of a CMS block. One that fails costs none of the others.
-    const setUpEach = (parts, setUp) => [...parts].forEach((part, index) => {
+    // Calls run(part, index) for each of these parts of a CMS block. One that fails costs none of the others.
+    const forEachPart = (parts, run) => [...parts].forEach((part, index) => {
         try {
-            setUp(part, index);
+            run(part, index);
         } catch (error) {
-            console.error('[MegaMenu] a part of a CMS block could not be set up', error);
+            console.error('[MegaMenu] a part of a CMS block has failed', error);
         }
     });
     // Frames, which sanitizeCmsHtml() takes out of a CMS block, and maps, which can need a key that the store does not
     // have; and the mark that showsNothing() gives, in its own copy of the block, to one and each element round it.
     const FRAMES_AND_MAPS = 'iframe, frame, object, embed, [data-content-type=map]';
     const EMPTIED = 'data-megamenu-emptied';
-    // The attributes that Alpine reads, and, for the same mark, the elements that it fills and the templates from which
-    // it puts something into the element round them: nothing does so here.
-    const ALPINES = /^(?:x-|@|:)/;
+    // The attributes that Alpine reads, or Magewire through it, and, for the same mark, the elements that it fills and
+    // the templates from which it puts something into the element round them: nothing does so here.
+    const ALPINES = /^(?:x-|@|:|wire:)/;
     const ALPINE_FILLS = '[x-text], [x-html], [x-html-safe]';
     const ALPINE_TEMPLATES = 'template[x-for], template[x-if]';
+    // Whether Alpine opens this element as a window over the page. Without Alpine it would always lie there.
+    const isWindow = (el) => askElement(el, 'getAttributeNames').some(name => /^x-show(?:\.|$)/.test(name))
+        && (/(?:^|\s)fixed(?:\s|$)/.test(askElement(el, 'getAttribute', 'class') || '')
+            || /(?:^|;)\s*position\s*:\s*fixed\b/i.test(askElement(el, 'getAttribute', 'style') || ''));
     // Hyvä's attribute for a slider, the options in its name with what its class calls them, and our mark on the
     // slider instead of it.
     const SNAP_SLIDER = /^x-snap-slider(?:\.|$)/;
@@ -892,6 +894,9 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     /^(javascript|data|vbscript):/.test((value || '').replace(/[\u0000-\u0020]+/g, '').toLowerCase());
                 const urlAttributes = ['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'background'];
                 root.querySelectorAll('*').forEach(el => {
+                    if (isWindow(el)) {
+                        askElement(el, 'remove');
+                    }
                     askElement(el, 'removeAttribute', TURNS);
                     askElement(el, 'getAttributeNames').forEach(attribute => {
                         const name = attribute.toLowerCase();
@@ -1428,14 +1433,14 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
     function megaMenuDesktopPanel() {
         return {
             panel: null,
-            // What ends the videos, players and maps of the block.
+            // What ends the sliders, videos, players and maps of the block.
             endings: [],
             init() {
                 this.panel = this.panelCache[this.panelItemId] || null;
             },
             // Alpine calls this when the content goes, for example because it is too old and is asked for again.
             destroy() {
-                this.endings.splice(0).forEach(end => end());
+                forEachPart(this.endings.splice(0), end => end());
             },
             featuredType() {
                 return this.panel && this.panel.featured ? this.panel.featured.type : 'none';
@@ -1463,7 +1468,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // No double quotes in these selectors: Hyvä looks for such attributes, written with them, in all that a
             // page prints, and would load its scripts for Page Builder on every page.
             setUpPageBuilder(block) {
-                const each = (names, setUp) => setUpEach(block.querySelectorAll(names), setUp);
+                const each = (names, setUp) => forEachPart(block.querySelectorAll(names), setUp);
                 each('[data-content-type=buttons][data-same-width=true]', buttons => this.equalizeButtons(buttons));
                 each('[data-content-type=slider]', (slider, index) => {
                     this.setUpSlider(slider, 'megamenu-slider-' + this.panelItemId + '-' + (index + 1));
@@ -1473,7 +1478,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                 });
                 each('[data-content-type=banner], [data-content-type=slide]', place => this.setUpHover(place));
                 each('[data-background-images]', place => this.showPicture(place));
-                setUpEach(
+                forEachPart(
                     ['setUpFilms', 'setUpPlayers', 'setUpMaps', 'setUpVideos'],
                     setUpKind => this[setUpKind](block)
                 );
@@ -1619,7 +1624,11 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // slider without dots gets an empty place for them, which is not on the page.
             // When something comes into its slides, as a video does, the class of some versions makes all its dots
             // anew: the new dot gets the focus that the old one had.
+            // When the content of the panel goes, the class ends too, if it can.
             keepFocus(slider, track, turned) {
+                if (turned.destroy) {
+                    this.endings.push(() => turned.destroy());
+                }
                 const isOff = element => element.disabled || element.closest('[inert]') !== null;
                 let focused = null;
                 // The same for an element that is taken away. A browser may or may not say then that the focus leaves
@@ -1826,7 +1835,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
                     const google = await this.loadMapLibrary();
                     if (google && this.mapLibrary && !isDrawn && block.offsetWidth > 0) {
                         isDrawn = true;
-                        setUpEach(shown, ({ place, locations }) => this.drawMap(google, place, locations));
+                        forEachPart(shown, ({ place, locations }) => this.drawMap(google, place, locations));
                     }
                 };
                 this.endings.push(this.watchPanel(block, false, isShown => {
@@ -1920,7 +1929,7 @@ $uniqueId = '_' . substr(hash('sha256', $block->getNameInLayout()), 0, 8);
             // that Hyvä plays on a page: of banners, of slides, and of rows with "Enable Parallax". Nothing is loaded
             // for them before, and nothing for the video of a slide until its slide is first seen.
             setUpVideos(block) {
-                // Page Builder makes none of these a form, whose fields could hide what Hyvä's script asks of it.
+                // Page Builder makes none of these a form.
                 const places = [...block.querySelectorAll('[data-background-type=video]')].filter(place =>
                     !askElement(place, 'matches', 'form')
                     && (place.closest('[data-content-type=banner], [data-content-type=slide]')
