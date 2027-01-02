@@ -36,6 +36,9 @@ const browser = {
     observed: [],
     // What Hyvä's class was given for each slider: [element, options].
     sliders: [],
+    // Whether that class can end a slider, and the sliders that it has ended.
+    canEnd: true,
+    ended: [],
     // The page's window, and the scripts that are in the page.
     window: null,
     scripts: [],
@@ -56,6 +59,8 @@ afterEach(() => {
     browser.focused = null;
     browser.observed = [];
     browser.sliders = [];
+    browser.canEnd = true;
+    browser.ended = [];
     browser.calledBody = null;
     browser.hasSliders = true;
     browser.arrows = 1;
@@ -289,6 +294,9 @@ class Slider {
             given[0].append(...dots);
         }
         given[0].made = this;
+        if (browser.canEnd) {
+            this.destroy = () => browser.ended.push(given[0]);
+        }
     }
 }
 
@@ -1432,6 +1440,14 @@ test('@M2MAP-1350 no attribute that Alpine reads is left in a CMS block', () => 
     assert.deepEqual(slider.written(), { ...others, 'data-slider-type': 'generic' });
 });
 
+test('@M2MAP-1350 no attribute that Magewire reads is left in a CMS block', () => {
+    const others = { wire: 'go', 'data-wire:click': 'go', title: 'wire:click' };
+    const box = element({ 'wire:click': 'go', 'wire:model.live': 'name', 'wire:init': 'go', ...others });
+    browser.parsed = element({}, { '*': [box] });
+    root().sanitizeCmsHtml('<p></p>', 9);
+    assert.deepEqual(box.written(), others);
+});
+
 test("@M2MAP-1350 a slider of Hyvä keeps its options under the names that Hyvä's class reads", () => {
     const options = {
         'x-snap-slider': [],
@@ -1460,6 +1476,38 @@ test('@M2MAP-1350 what Alpine would hide at first is in the block, without its a
     root().sanitizeCmsHtml('<p></p>', 9);
     assert.equal(hidden.isRemoved, false);
     assert.deepEqual(hidden.written(), { class: 'later' });
+});
+
+test('@M2MAP-1350 a window that Alpine opens over the page is left out of a CMS block', () => {
+    const windows = [
+        { 'x-show': 'open', class: 'fixed inset-0' },
+        { 'x-show.important': 'open', 'x-cloak': '', class: 'z-50\nfixed' },
+        { 'x-show': 'open', style: 'color: red; POSITION : fixed' },
+        { 'x-show': 'open', style: 'position:fixed!important' }
+    ];
+    const others = [
+        { class: 'fixed inset-0' },
+        { 'x-shown': 'open', class: 'fixed' },
+        { 'x-show': 'open', class: 'fixed-price md:fixed' },
+        { 'x-show': 'open', style: 'position: absolute; background-position: fixed' },
+        { 'x-show': 'open' }
+    ];
+    const isLeftOut = (attributes) => {
+        const box = element(attributes);
+        browser.parsed = element({}, { '*': [box] });
+        root().sanitizeCmsHtml('<p></p>', 9);
+        return box.isRemoved;
+    };
+    for (const attributes of windows) {
+        assert.equal(isLeftOut(attributes), true, JSON.stringify(attributes));
+    }
+    for (const attributes of others) {
+        assert.equal(isLeftOut(attributes), false, JSON.stringify(attributes));
+    }
+    const form = formWith(null, windows[0]);
+    browser.parsed = element({}, { '*': [form] });
+    root().sanitizeCmsHtml('<form></form>', 9);
+    assert.equal(unhidden.get(form).isRemoved, true, 'a form with fields');
 });
 
 test('@M2MAP-1350 a field of a form hides nothing of the form from the cleaning', () => {
@@ -1754,9 +1802,10 @@ function sliderWith(dataset, id = '') {
         assert.equal(selector, '[data-init-pager]');
         return slider.children.flatMap(({ children }) => children).find(({ name }) => name === 'dots') ?? null;
     };
-    withCmsBlock().setUpSlider(slider, 'megamenu-slider-9-1');
+    const cms = withCmsBlock();
+    cms.setUpSlider(slider, 'megamenu-slider-9-1');
     const [skip, track, end, arrows] = slider.children;
-    return { slider, slides, skip, track, end, arrows };
+    return { cms, slider, slides, skip, track, end, arrows };
 }
 
 test('a slider gets its track, a link to pass it over, and the arrows and dots of the theme', () => {
@@ -1810,8 +1859,9 @@ function startedSlider(id, track) {
         assert.equal(selector, '[data-track]');
         return track;
     };
-    withCmsBlock().startSlider(slider, 'megamenu-snap-9-1');
-    return { slider, arrow };
+    const cms = withCmsBlock();
+    cms.startSlider(slider, 'megamenu-snap-9-1');
+    return { cms, slider, arrow };
 }
 
 test("@M2MAP-1350 the menu starts a slider of Hyvä with Hyvä's class, and adds nothing to it", () => {
@@ -1840,6 +1890,38 @@ test("@M2MAP-1350 a slider of Hyvä stays as it is without Hyvä's class, or wit
     const { slider } = startedSlider('', part('track'));
     assert.equal(slider.id, '');
     assert.deepEqual(slider.listeners, {});
+});
+
+test("@M2MAP-1350 Hyvä's class ends a slider when the content of its panel goes", () => {
+    for (const begin of [
+        () => sliderWith({ showArrows: 'true', showDots: 'true' }),
+        () => startedSlider('brands', part('track'))
+    ]) {
+        browser.ended = [];
+        const { cms, slider } = begin();
+        assert.deepEqual(browser.ended, [], 'control: the slider still works');
+        cms.destroy();
+        cms.destroy();
+        assert.equal(browser.ended.length, 1);
+        assert.equal(browser.ended[0], slider);
+    }
+    browser.canEnd = false;
+    startedSlider('brands', part('track')).cms.destroy();
+});
+
+test('@M2MAP-1350 a part of a block that cannot be ended costs none of the others', (t) => {
+    const told = t.mock.method(console, 'error', () => {});
+    const cms = withCmsBlock();
+    const done = [];
+    cms.endings.push(
+        () => {
+            throw new Error('a class of a theme');
+        },
+        () => done.push('films')
+    );
+    cms.destroy();
+    assert.deepEqual(done, ['films']);
+    assert.equal(told.mock.callCount(), 1, 'nobody is told what went wrong');
 });
 
 test('all arrows of a theme come into the slider, also side by side', () => {

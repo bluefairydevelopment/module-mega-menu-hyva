@@ -335,20 +335,36 @@ class TheDocumentsDescribeTheMenuAsItIsTest extends TestCase
             'What a style, a class or a closed `<dialog>` hides stays hidden',
             'what is in a `<template>` is not there',
             'what Alpine.js would fill in stays empty or shows its placeholder',
+            'A window that lies over the page, such as a size chart that opens on a click, is left out',
+            "unless a box with a class of your own is round it, which your theme's styles can fill",
+            'its default theme 1.4 or later',
         ];
         $sentences = [
-            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider", ...$left,
+            'README.md' => ['or Alpine.js, does not work in a panel', "Hyvä's own slider, that of", ...$left,
                 'only what Alpine.js fills in'],
-            'FEATURES.md' => ['needs Alpine.js works in a panel', "Hyvä's slider for other content than products does",
-                ...$left, 'only what Alpine.js fills in', 'only something that Alpine.js fills in'],
+            'FEATURES.md' => ['needs Alpine.js works in a panel',
+                "Hyvä's slider for other content than products, that of", ...$left, 'only what Alpine.js fills in', 'only something that Alpine.js fills in'],
             'CHANGELOG.md' => ['needs Alpine.js, such as a list that opens on a click, it no longer works in a panel',
-                "Hyvä's own slider still turns with its arrows and dots", ...$left],
+                "Hyvä's own slider, that of", 'still turns with its arrows and dots', ...$left],
         ];
         foreach ($sentences as $document => $words) {
             foreach ($words as $part) {
                 self::assertStringContainsString($part, $this->read($document), $document);
             }
         }
+    }
+
+    /** M2MAP-1350: who updates is told before the update, not only where the cleaning is described. */
+    public function testTheReadmeSaysBeforeAnUpdateThatABlockWithAlpineStops(): void
+    {
+        $readme = (string) file_get_contents(dirname(__DIR__, 3) . '/README.md');
+        self::assertSame(1, preg_match('/^## Before You Update\n.*?(?=^## )/ms', $readme, $section));
+        foreach (['needs Alpine.js', 'stops working in a panel', 'in an open panel', '`<details>`'] as $words) {
+            self::assertStringContainsString($words, $section[0]);
+        }
+        $changes = (string) file_get_contents(dirname(__DIR__, 3) . '/CHANGELOG.md');
+        self::assertSame(1, preg_match('/^### Changed\n.*?(?=^##)/ms', $changes, $changed));
+        self::assertMatchesRegularExpression('/^- .*Alpine\.js.*"Before You Update"/m', $changed[0]);
     }
 
     /**
